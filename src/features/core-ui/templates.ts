@@ -39,19 +39,35 @@ const routeTitles: Record<CoreContentRoute, { eyebrow: string; title: string; de
 
 export const getCoreRoutePuckData = (route: CoreContentRoute): PuckPageData => {
   const heading = routeTitles[route];
-  const corporateSections = [
-    ['CorporateHero', 'corporate-hero'],
-    ['CorporateKPI', 'corporate-kpi'],
-    ['TechnologyPillars', 'technology-pillars'],
-    ['RobotOSOverview', 'robotos-overview'],
-    ['RDCenters', 'rd-centers'],
-    ['CorporateFAQ', 'corporate-faq'],
-  ] as const;
+  const sectionBlocks: Partial<Record<CoreContentRoute, readonly (readonly [string, string])[]>> = {
+    '/corporate': [
+      ['CorporateHero', 'corporate-hero'],
+      ['CorporateKPI', 'corporate-kpi'],
+      ['TechnologyPillars', 'technology-pillars'],
+      ['RobotOSOverview', 'robotos-overview'],
+      ['RDCenters', 'rd-centers'],
+      ['CorporateFAQ', 'corporate-faq'],
+    ],
+    '/tech': [
+      ['TechnologyHeader', 'technology-header'],
+      ['ArchitectureSelector', 'architecture-selector'],
+      ['PurgeSimulator', 'purge-simulator'],
+      ['MathematicalModels', 'mathematical-models'],
+      ['ArchitectureComparison', 'architecture-comparison'],
+      ['CodeExplorer', 'code-explorer'],
+    ],
+    '/roadmap': [
+      ['RoadmapHeader', 'roadmap-header'],
+      ['RoadmapProgress', 'roadmap-progress'],
+      ['RoadmapWorkspace', 'roadmap-workspace'],
+    ],
+  };
 
+  const blocks = sectionBlocks[route];
   return {
     root: { props: { title: heading.title } },
-    content: route === '/corporate'
-      ? corporateSections.map(([type, id]) => ({ type, props: { id } }))
+    content: blocks
+      ? blocks.map(([type, id]) => ({ type, props: { id } }))
       : [{ type: 'CoreRoute', props: { id: `CoreRoute-${route.slice(1)}`, route } }],
   };
 };
