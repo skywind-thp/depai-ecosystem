@@ -8,7 +8,8 @@ const root = process.cwd();
 test('application shell includes accessible navigation and route error recovery', () => {
   const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
   assert.match(app, /RouteErrorBoundary/);
-  assert.match(app, /aria-label="Điều hướng chính"/);
+  const navigation = fs.readFileSync(path.join(root, 'src/components/Navbar.tsx'), 'utf8');
+  assert.match(navigation, /aria-label="Điều hướng chính"/);
   assert.match(app, /hashchange/);
 });
 
