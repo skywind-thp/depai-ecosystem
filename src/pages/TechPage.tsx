@@ -73,7 +73,8 @@ export const TechPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">\n      <DataNotice />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
+      <DataNotice />
       {/* Header */}
       <section className="space-y-5">
         <div className="inline-block px-3.5 py-1.5 rounded-full bg-purple-500/15 border border-purple-400/35 font-mono text-[11px] text-purple-300">
