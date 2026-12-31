@@ -317,17 +317,21 @@ function normalizePagePayload(body) {
   if (!PAGE_BUILDER_SLUG.test(slug)) throw new Error('Invalid page slug.');
   if (!title) throw new Error('Page title is required.');
   if (!PAGE_BUILDER_ENGINES.has(engine)) throw new Error('Unsupported page builder engine.');
-  const data = body?.data;
-  const serialized = JSON.stringify(data);
-  if (!serialized || Buffer.byteLength(serialized, 'utf8') > PAGE_BUILDER_MAX_BYTES) throw new Error('Page content exceeds the 1 MB limit.');
-  if (engine === 'puck' && !validatePuckData(data)) throw new Error('Invalid Puck page schema.');
-  if (engine === 'grapesjs' && (!data || typeof data !== 'object' || Array.isArray(data))) throw new Error('Invalid GrapesJS project data.');
-  if (engine === 'grapesjs') {
-    const html = sanitizePageHtml(body.html || '');
-    const css = sanitizePageCss(body.css || '');
-    return { slug, title, engine, data, html, css };
+
+  if (engine === 'puck') {
+    const data = body?.data;
+    const serialized = JSON.stringify(data);
+    if (!serialized || Buffer.byteLength(serialized, 'utf8') > PAGE_BUILDER_MAX_BYTES) throw new Error('Page content exceeds the 1 MB limit.');
+    if (!validatePuckData(data)) throw new Error('Invalid Puck page schema.');
+    return { slug, title, engine, data };
   }
-  return { slug, title, engine, data };
+
+  const html = sanitizePageHtml(body?.html || '');
+  const css = sanitizePageCss(body?.css || '');
+  if (Buffer.byteLength(html, 'utf8') + Buffer.byteLength(css, 'utf8') > PAGE_BUILDER_MAX_BYTES) {
+    throw new Error('Page content exceeds the 1 MB limit.');
+  }
+  return { slug, title, engine, html, css };
 }
 
 function requirePageBuilderAdmin() {
@@ -394,7 +398,7 @@ app.post('/api/page-builder/pages/:slug/save', rateLimit({ max: 30 }), pageBuild
       const version = (Number(current.version) || 0) + 1;
       const record = {
         title: payload.title, engine: payload.engine, draft: payload.engine === 'grapesjs'
-          ? { data: payload.data, html: payload.html, css: payload.css }
+          ? { html: payload.html, css: payload.css }
           : { data: payload.data },
         version, status: current.status === 'published' ? 'published' : 'draft',
         createdBy: current.createdBy || req.adminUser.uid, updatedBy: req.adminUser.uid,
@@ -428,7 +432,7 @@ app.post('/api/page-builder/pages/:slug/publish', rateLimit({ max: 15 }), pageBu
       if (current.engine && current.engine !== payload.engine) throw new Error('A page cannot change builder engine after creation.');
       const version = (Number(current.version) || 0) + 1;
       const published = payload.engine === 'grapesjs'
-        ? { data: payload.data, html: payload.html, css: payload.css }
+        ? { html: payload.html, css: payload.css }
         : { data: payload.data };
       const record = {
         title: payload.title, engine: payload.engine, draft: published, published,
