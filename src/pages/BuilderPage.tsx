@@ -37,6 +37,7 @@ export const BuilderPage: React.FC = () => {
   const [puckData, setPuckData] = useState<PuckPageData>(defaultPuckData);
   const [puckEditorKey, setPuckEditorKey] = useState(0);
   const [pages, setPages] = useState<PageSummary[]>([]);
+  const [pagesLoading, setPagesLoading] = useState(false);
   const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [activePage, setActivePage] = useState<PageSnapshot | null>(null);
   const [preview, setPreview] = useState(false);
@@ -55,8 +56,13 @@ export const BuilderPage: React.FC = () => {
   );
 
   const loadPages = useCallback(async () => {
-    const result = await request('/api/page-builder/pages');
-    setPages((result.pages as PageSummary[]) || []);
+    setPagesLoading(true);
+    try {
+      const result = await request('/api/page-builder/pages');
+      setPages((result.pages as PageSummary[]) || []);
+    } finally {
+      setPagesLoading(false);
+    }
   }, [request]);
 
   useEffect(() => {
@@ -255,14 +261,15 @@ export const BuilderPage: React.FC = () => {
         </div>
       )}
 
-      {notice && <p role="status" className="mb-4 rounded-lg border border-teal-300/20 bg-teal-300/10 px-4 py-3 text-sm text-teal-100">{notice}</p>}
+      {notice && <p role="status" aria-live="polite" className="mb-4 rounded-lg border border-teal-300/20 bg-teal-300/10 px-4 py-3 text-sm text-teal-100">{notice}</p>}
+      {busy && <p role="status" className="mb-4 text-xs text-slate-400">Đang xử lý yêu cầu…</p>}
 
       <div className="grid gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="space-y-4">
           <div className="cyber-card space-y-3 p-4">
             <h2 className="text-sm font-semibold text-white">Trang đã lưu</h2>
             <button type="button" onClick={() => { resetGrapesOnUnmountRef.current = true; setActivePage(null); setSlug('new-page'); setTitle('DePAI core page'); setMode('puck'); setPuckData(defaultPuckData); setPuckEditorKey((key) => key + 1); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
-            <div className="space-y-2">{pageOptions.length ? pageOptions : <p className="text-xs text-slate-500">Chưa có trang nào được lưu.</p>}</div>
+            <div className="space-y-2" aria-live="polite">{pagesLoading ? <p role="status" className="text-xs text-slate-400">Đang tải danh sách trang…</p> : pageOptions.length ? pageOptions : <p className="rounded-lg border border-dashed border-white/10 px-3 py-4 text-xs leading-5 text-slate-500">Chưa có trang nào được lưu. Tạo trang mới hoặc chọn template để bắt đầu.</p>}</div>
           </div>
           <div className="cyber-card space-y-3 p-4">
             <h2 className="text-sm font-semibold text-white">Version History</h2>
@@ -281,7 +288,7 @@ export const BuilderPage: React.FC = () => {
             <label className="min-w-0 flex-1"><span className="mb-1 block text-xs text-slate-400">Tên trang</span><input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} className="w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white"/></label>
             <label className="min-w-0 flex-1"><span className="mb-1 block text-xs text-slate-400">Slug (không đổi engine sau khi tạo)</span><input value={slug} onChange={(event) => setSlug(event.target.value.toLowerCase())} maxLength={80} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" className="w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-sm text-white"/></label>
             <div className="flex flex-wrap items-end gap-2">
-              <button type="button" disabled={busy} onClick={() => save(false)} className="button-secondary disabled:opacity-50">Save Draft</button>
+              <button type="button" disabled={busy} onClick={() => save(false)} className="button-secondary disabled:opacity-50">{busy ? 'Processing…' : 'Save Draft'}</button>
               <button type="button" disabled={busy} onClick={showPreview} className="button-secondary disabled:opacity-50">Preview</button>
               <button type="button" disabled={busy} onClick={() => save(true)} className="button-primary disabled:opacity-50">Publish</button>
             </div>
