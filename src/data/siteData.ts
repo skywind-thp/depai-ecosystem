@@ -7,7 +7,8 @@ export type RoutePath =
   | '/os'
   | '/academy'
   | '/partner'
-  | '/admin';
+  | '/admin'
+  | '/builder';
 
 export const CORPORATE_FAQS = [
   {
