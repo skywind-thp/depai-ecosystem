@@ -40,3 +40,11 @@ test('Firestore denies unmatched paths by default', () => {
   assert.match(rules, /match \/\{document=\*\*\}/);
   assert.match(rules, /allow read, write: if false/);
 });
+
+
+test('Academy demo interactions do not persist unverified XP or quiz scores', () => {
+  const academy = fs.readFileSync(path.join(root, 'src/pages/AcademyPage.tsx'), 'utf8');
+  assert.doesNotMatch(academy, /saveProgress/);
+  assert.match(academy, /no score or XP recorded/);
+  assert.match(academy, /demo cục bộ/);
+});
