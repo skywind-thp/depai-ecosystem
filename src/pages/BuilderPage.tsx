@@ -122,6 +122,10 @@ export const BuilderPage: React.FC = () => {
     };
   }, [access, mode]);
 
+  useEffect(() => {
+    if (!preview && mode === 'grapesjs') grapesEditorRef.current?.refresh();
+  }, [preview, mode]);
+
   const currentPayload = useCallback(() => {
     if (mode === 'puck') return { slug, title, engine: mode, data: puckData };
     const editor = grapesEditorRef.current;
@@ -145,6 +149,11 @@ export const BuilderPage: React.FC = () => {
         : currentPayload();
       const result = await request(`/api/page-builder/pages/${slug}/${publish ? 'publish' : 'save'}`, {
         method: 'POST', body: JSON.stringify(payload),
+      });
+      setActivePage({
+        slug, title, engine: mode,
+        draft: mode === 'puck' ? { data: overridePuckData || puckData } : { html: 'html' in payload ? payload.html : '', css: 'css' in payload ? payload.css : '' },
+        status: result.status || (publish ? 'published' : 'draft'), version: result.version,
       });
       setNotice(publish ? `Đã publish phiên bản ${result.version}. Trang công khai: #/page?slug=${slug}` : `Đã lưu bản nháp phiên bản ${result.version}.`);
       await loadPages();
