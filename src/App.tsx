@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Footer } from './components/Footer';
-import { GlobalModals } from './components/GlobalModals';
-import { Navbar } from './components/Navbar';
-import { SuperAppDock } from './components/SuperAppDock';
-import type { Lang, ModalType, RoutePath } from './shared/types/ui';
+import { ApplicationShell } from './app/ApplicationShell';
+import type { Lang, RoutePath } from './shared/types/ui';
 import { DEFAULT_ROUTE, parseHashRoute, type ParsedRoute } from './app/routes';
 import { RouteErrorBoundary } from './app/RouteErrorBoundary';
 import { NotFoundView } from './app/NotFoundView';
@@ -48,7 +45,6 @@ function renderPage(parsed: ParsedRoute, navigate: (to: RoutePath) => void, lang
 export default function App() {
   const [parsedRoute, setParsedRoute] = useState<ParsedRoute>(() => parseHashRoute(window.location.hash));
   const [lang, setLang] = useState<Lang>('VI');
-  const [modal, setModal] = useState<ModalType>('none');
   const activeRoute = parsedRoute.route ?? DEFAULT_ROUTE;
 
   const navigate = useCallback((to: RoutePath) => {
@@ -69,30 +65,11 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setModal((current) => (current === 'command' ? 'none' : 'command'));
-      }
-      if (event.key === 'Escape') setModal('none');
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   return (
-    <div className="app-frame">
-      <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-      <Navbar route={activeRoute} navigate={navigate} lang={lang} setLang={setLang} />
-      <main id="main-content" className="app-main" tabIndex={-1}>
-        <RouteErrorBoundary key={parsedRoute.rawPath}>
-          {renderPage(parsedRoute, navigate, lang)}
-        </RouteErrorBoundary>
-      </main>
-      <Footer navigate={navigate} lang={lang} />
-      <SuperAppDock route={activeRoute} navigate={navigate} openModal={setModal} />
-      <GlobalModals modal={modal} close={() => setModal('none')} navigate={navigate} />
-    </div>
+    <ApplicationShell route={activeRoute} navigate={navigate} lang={lang} setLang={setLang}>
+      <RouteErrorBoundary key={parsedRoute.rawPath}>
+        {renderPage(parsedRoute, navigate, lang)}
+      </RouteErrorBoundary>
+    </ApplicationShell>
   );
 }
