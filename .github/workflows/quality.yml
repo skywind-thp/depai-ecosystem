@@ -2,9 +2,9 @@ name: Quality gates
 
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: [main, "refactor/**", "phase-4-*"]
   pull_request:
-    branches: [main]
+    branches: [main, "phase-4-*"]
   workflow_dispatch:
 
 permissions:
