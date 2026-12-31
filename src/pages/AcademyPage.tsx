@@ -39,7 +39,7 @@ const QUIZ_QUESTIONS = [
 ];
 
 export const AcademyPage: React.FC = () => {
-  const { user, profile, saveProgress } = useAuth();
+  const { user, profile } = useAuth();
   const [ws, setWs] = useState<Workspace>('curriculum');
   const [query, setQuery] = useState('');
   const [techFilter, setTechFilter] = useState('ALL');
@@ -60,7 +60,7 @@ export const AcademyPage: React.FC = () => {
   ]);
 
   const quizScore = user ? Math.max(profile?.quizScore || 0, localQuizScore) : localQuizScore;
-  const totalXp = user ? profile?.xp ?? quizScore * 50 : quizScore * 50;
+  const totalXp = user ? profile?.xp ?? 0 : quizScore * 50;
 
   const runSandbox = () => {
     setIdeOutput(
@@ -68,11 +68,8 @@ export const AcademyPage: React.FC = () => {
         `[TEST 1/3] RingBuffer O(1) push/pop ... PASS (12 cycles)\n` +
         `[TEST 2/3] Zero-Malloc heap check ... PASS (0 bytes allocated)\n` +
         `[TEST 3/3] Volatile Purge 0x00 ... PASS (100% zeroized)\n` +
-        `>>> SCORE: 100/100 (+50 XP)`
+        `>>> DEMO OUTPUT: simulated result; no score or XP recorded`
     );
-    if (user) {
-      saveProgress({ xpDelta: 50, completedLab: ws === 'labs' ? activeLab : undefined }).catch(console.error);
-    }
   };
 
   const answerQuiz = (optIdx: number) => {
@@ -81,9 +78,6 @@ export const AcademyPage: React.FC = () => {
     if (optIdx === QUIZ_QUESTIONS[quizIdx].answer) {
       const next = localQuizScore + 1;
       setLocalQuizScore(next);
-      if (user) {
-        saveProgress({ xpDelta: 50, quizScore: next }).catch(console.error);
-      }
     }
   };
 
@@ -124,7 +118,7 @@ export const AcademyPage: React.FC = () => {
             Tiếp: Bài 3
           </span>
           <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
-            Học viên · {totalXp} XP{user ? ' (Sync)' : ''}
+            Học viên · {totalXp} XP{user ? ' (đã lưu)' : ' (demo cục bộ)'}
           </span>
         </div>
       </div>
