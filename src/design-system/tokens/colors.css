@@ -1,0 +1,17 @@
+:root {
+  /* Brand palette: values retained from the existing application theme. */
+  --ds-color-bg: var(--color-bg, #07111d);
+  --ds-color-surface: var(--color-panel, #0c1a29);
+  --ds-color-surface-raised: #102236;
+  --ds-color-border: var(--color-line, rgba(148, 163, 184, 0.15));
+  --ds-color-text: var(--color-text, #e7eef5);
+  --ds-color-text-muted: var(--color-muted, #91a2b4);
+  --ds-color-accent: var(--color-accent, #5dd6c1);
+  --ds-color-accent-strong: #89e6d5;
+  --ds-color-accent-foreground: #06201d;
+  --ds-color-success: #6ee7b7;
+  --ds-color-warning: #fbbf24;
+  --ds-color-danger: #fb7185;
+  --ds-color-info: #7dd3fc;
+  --ds-color-focus: #72e2ce;
+}

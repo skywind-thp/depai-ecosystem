@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./design-system/tokens/index.css";
+@import "./design-system/components/components.css";
 
 @layer base {
   :root {
