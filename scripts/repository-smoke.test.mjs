@@ -31,6 +31,8 @@ test('server validates identity for progress, partner and admin endpoints', () =
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
   assert.match(server, /verifyIdToken\(token, true\)/);
   assert.match(server, /app\.post\('\/api\/progress'/);
+  assert.match(server, /PROGRESS_VERIFICATION_UNAVAILABLE/);
+  assert.doesNotMatch(server, /xpDelta/);
   assert.match(server, /app\.post\('\/api\/partner-requests'/);
   assert.match(server, /decoded\.admin !== true/);
 });
