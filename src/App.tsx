@@ -13,6 +13,7 @@ import { CorporatePage } from './pages/CorporatePage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { RobotOSPage } from './pages/RobotOSPage';
 import { TechPage } from './pages/TechPage';
+import { getCoreTemplate } from './features/core-ui';
 
 const ROUTES: readonly RoutePath[] = [
   '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin', '/builder', '/page',
@@ -58,7 +59,8 @@ class RouteErrorBoundary extends Component<
 }
 
 function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: Lang) {
-  switch (route) {
+  const page = (() => {
+    switch (route) {
     case '/tech': return <TechPage />;
     case '/roadmap': return <RoadmapPage navigate={navigate} />;
     case '/about': return <AboutPage navigate={navigate} />;
@@ -70,7 +72,10 @@ function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: L
     case '/page': return <PublishedPage />;
     case '/corporate':
     default: return <CorporatePage navigate={navigate} lang={lang} />;
-  }
+    }
+  })();
+  const template = getCoreTemplate(route);
+  return template ? <div className="min-w-0 w-full" data-core-template={template.id} data-core-template-version="1">{page}</div> : page;
 }
 
 export default function App() {
