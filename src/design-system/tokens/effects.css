@@ -1,0 +1,7 @@
+:root {
+  --ds-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.12);
+  --ds-shadow-md: 0 14px 36px rgba(0, 0, 0, 0.18);
+  --ds-shadow-lg: 0 28px 90px rgba(0, 0, 0, 0.42);
+  --ds-transition-fast: 140ms ease;
+  --ds-transition-normal: 180ms ease;
+}
