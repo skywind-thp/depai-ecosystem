@@ -8,8 +8,11 @@ test('application shell provides skip navigation and landmark regions', () => {
   const app = read('../src/App.tsx');
   const navbar = read('../src/components/Navbar.tsx');
   const footer = read('../src/components/Footer.tsx');
-  assert.match(app, /className="skip-link"/);
-  assert.match(app, /<main id="main-content"/);
+  const shell = read('../src/app/ApplicationShell.tsx');
+  assert.match(shell, /className="skip-link"/);
+  assert.match(shell, /<main id="main-content"/);
+  assert.match(shell, /<ApplicationShell/);
+  assert.match(app, /<ApplicationShell/);
   assert.match(navbar, /<header className="site-header/);
   assert.match(navbar, /aria-label="Điều hướng chính"/);
   assert.match(footer, /<footer className="site-footer">/);
@@ -31,6 +34,9 @@ test('command palette traps keyboard focus and restores the prior focus target',
   assert.match(modal, /event\.shiftKey/);
   assert.match(modal, /previousFocusRef\.current\?\.focus\(\)/);
   assert.match(modal, /role="status"/);
+  const shell = read('../src/app/ApplicationShell.tsx');
+  assert.match(shell, /event\.metaKey \|\| event\.ctrlKey/);
+  assert.match(shell, /event\.key === 'Escape'/);
 });
 
 test('quick dock remains accessible and supports collapsed state', () => {
