@@ -371,23 +371,27 @@ async function main() {
         return res.status;
       },
     );
+    let malformedJson400Body = null;
     await runCase(
-      { id: 'SYS-04', route: '/api/contact', method: 'POST', expectedStatus: 400, description: 'Malformed JSON body returns 400 without stack trace' },
+      { id: 'SYS-04', route: '/api/contact', method: 'POST', expectedStatus: 400, description: 'Malformed JSON body returns 400 with exact generic body and no parser/stack details' },
       async () => {
         const res = await httpJson(`${primary.baseUrl}/api/contact`, { method: 'POST', rawBody: '{not-valid-json' });
         assert.equal(res.status, 400);
-        assert.equal(res.json.error, 'Invalid request.');
+        assert.deepEqual(res.json, { error: 'Invalid request.' });
         assert.equal(res.text.includes('SyntaxError'), false);
+        assert.equal(res.text.includes('entity.parse.failed'), false);
+        malformedJson400Body = res.json;
         return res.status;
       },
     );
     await runCase(
-      { id: 'SYS-05', route: '/api/contact', method: 'POST', expectedStatus: 413, description: 'Oversized JSON body (>1mb) returns 413 with generic body and no stack trace' },
+      { id: 'SYS-05', route: '/api/contact', method: 'POST', expectedStatus: 413, description: 'Oversized JSON body (>1mb) returns 413 matching exact 400 generic body without parser/stack details' },
       async () => {
         const big = JSON.stringify({ name: 'A', email: 'a@b.co', message: 'x'.repeat(1024 * 1024 + 5000) });
         const res = await httpJson(`${primary.baseUrl}/api/contact`, { method: 'POST', rawBody: big });
         assert.equal(res.status, 413);
         assert.deepEqual(res.json, { error: 'Invalid request.' });
+        assert.deepEqual(res.json, malformedJson400Body);
         assert.equal(res.text.includes('PayloadTooLargeError'), false);
         assert.equal(res.text.includes('entity.too.large'), false);
         observations.push({
@@ -395,7 +399,11 @@ async function main() {
           category: 'api-contract',
           route: 'POST /api/contact',
           note: 'Oversized payload (413) and malformed JSON (400) share identical generic body {"error":"Invalid request."} with no stack/parser details.',
-          evidence: { status413Body: res.json },
+          evidence: {
+            status400Body: malformedJson400Body,
+            status413Body: res.json,
+            bodiesIdentical: JSON.stringify(malformedJson400Body) === JSON.stringify(res.json),
+          },
         });
         return res.status;
       },
