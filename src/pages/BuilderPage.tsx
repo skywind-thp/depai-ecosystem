@@ -38,6 +38,7 @@ export const BuilderPage: React.FC = () => {
   const grapesHostRef = useRef<HTMLDivElement | null>(null);
   const grapesEditorRef = useRef<GrapesEditor | null>(null);
   const pendingGrapesDataRef = useRef<GrapesSnapshot | null>(null);
+  const resetGrapesOnUnmountRef = useRef(false);
 
   const request = useCallback(async (path: string, init: RequestInit = {}) => {
     if (!user) throw new Error('Phiên đăng nhập không hợp lệ.');
@@ -109,7 +110,15 @@ export const BuilderPage: React.FC = () => {
       content: '<a href="#" style="display:inline-block;padding:12px 18px;background:#69d9c4;color:#06201d;border-radius:8px;text-decoration:none">Call to action</a>',
     });
     grapesEditorRef.current = editor;
-    return () => { editor.destroy(); grapesEditorRef.current = null; };
+    return () => {
+      if (resetGrapesOnUnmountRef.current) {
+        resetGrapesOnUnmountRef.current = false;
+      } else {
+        pendingGrapesDataRef.current = { html: editor.getHtml(), css: editor.getCss() };
+      }
+      editor.destroy();
+      grapesEditorRef.current = null;
+    };
   }, [access, mode]);
 
   const currentPayload = useCallback(() => {
@@ -155,6 +164,8 @@ export const BuilderPage: React.FC = () => {
       setMode(page.engine);
       setPreview(false);
       if (page.engine === 'puck') {
+        resetGrapesOnUnmountRef.current = true;
+        pendingGrapesDataRef.current = null;
         setPuckData(page.draft.data as PuckPageData);
         setPuckEditorKey((key) => key + 1);
       }
@@ -218,8 +229,8 @@ export const BuilderPage: React.FC = () => {
       <div className="mb-6 flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
         <div><p className="page-kicker">DEPAI CMS / PAGE BUILDER</p><h1 className="mt-2 text-3xl font-semibold text-white">Visual Page Builder</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Puck quản lý các trang React theo component; GrapesJS thiết kế HTML/CSS tự do. Hai engine có schema, dữ liệu và renderer độc lập.</p></div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => { setMode('puck'); setPreview(false); }} aria-pressed={mode === 'puck'} className={mode === 'puck' ? 'button-primary' : 'button-secondary'}>Puck · React</button>
-          <button type="button" onClick={() => { setMode('grapesjs'); setPreview(false); }} aria-pressed={mode === 'grapesjs'} className={mode === 'grapesjs' ? 'button-primary' : 'button-secondary'}>GrapesJS · HTML/CSS</button>
+          <button type="button" onClick={() => { setMode('puck'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'puck'} aria-pressed={mode === 'puck'} className={mode === 'puck' ? 'button-primary' : 'button-secondary'}>Puck · React</button>
+          <button type="button" onClick={() => { setMode('grapesjs'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'grapesjs'} aria-pressed={mode === 'grapesjs'} className={mode === 'grapesjs' ? 'button-primary' : 'button-secondary'}>GrapesJS · HTML/CSS</button>
         </div>
       </div>
 
@@ -229,7 +240,7 @@ export const BuilderPage: React.FC = () => {
         <aside className="space-y-4">
           <div className="cyber-card space-y-3 p-4">
             <h2 className="text-sm font-semibold text-white">Trang đã lưu</h2>
-            <button type="button" onClick={() => { setActivePage(null); setSlug('new-page'); setTitle('New page'); setMode('puck'); setPuckData(defaultPuckData); setPuckEditorKey((key) => key + 1); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
+            <button type="button" onClick={() => { resetGrapesOnUnmountRef.current = true; setActivePage(null); setSlug('new-page'); setTitle('New page'); setMode('puck'); setPuckData(defaultPuckData); setPuckEditorKey((key) => key + 1); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
             <div className="space-y-2">{pageOptions.length ? pageOptions : <p className="text-xs text-slate-500">Chưa có trang nào được lưu.</p>}</div>
           </div>
           <div className="cyber-card space-y-3 p-4">
