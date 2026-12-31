@@ -15,6 +15,42 @@ export const defaultPuckData: PuckPageData = {
 
 export const puckConfig = {
   components: {
+    CorporateHero: {
+      label: 'Corporate · Hero',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/corporate" section="hero" />,
+    },
+    CorporateKPI: {
+      label: 'Corporate · KPI strip',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/corporate" section="kpi" />,
+    },
+    TechnologyPillars: {
+      label: 'Corporate · Technology pillars',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/corporate" section="pillars" />,
+    },
+    RobotOSOverview: {
+      label: 'Corporate · RobotOS overview',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/corporate" section="robotos" />,
+    },
+    RDCenters: {
+      label: 'Corporate · R&D centers',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/corporate" section="rd-centers" />,
+    },
+    CorporateFAQ: {
+      label: 'Corporate · Interactive FAQ',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/corporate" section="faq" />,
+    },
     PageHeading: {
       label: 'Core · Page heading',
       defaultProps: { eyebrow: 'DEPAI ECOSYSTEM', title: 'Page headline', description: 'Describe this page.' },
