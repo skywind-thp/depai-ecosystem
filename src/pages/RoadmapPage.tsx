@@ -3,11 +3,15 @@ import { DataNotice } from '../components/DataNotice';
 import { CheckCircle2, ChevronDown, Clock, Download, Layers, Sliders } from 'lucide-react';
 import { ROADMAP_PHASES, RoutePath } from '../data/siteData';
 
+export type RoadmapSection = 'header' | 'progress' | 'workspace';
+
 interface RoadmapPageProps {
   navigate: (to: RoutePath) => void;
+  section?: RoadmapSection;
 }
 
-export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
+export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate, section }) => {
+  const visible = (name: RoadmapSection) => !section || section === name;
   const [view, setView] = useState<'timeline' | 'pillars' | 'stack' | 'simulator'>('timeline');
   const [expanded, setExpanded] = useState<string[]>(['PHASE 03']);
   const [simNodes, setSimNodes] = useState(8492);
@@ -26,9 +30,10 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-      <DataNotice />
-      {/* Header */}
+    <div className={section ? "max-w-7xl mx-auto px-4 sm:px-6 py-4" : "max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8"}>
+      {visible('header') && <DataNotice />}
+      {visible('header') && (
+
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2">
           <div className="font-mono text-xs text-cyan-400 tracking-widest">ROADMAP ĐỊNH HƯỚNG · DỰ KIẾN</div>
@@ -59,7 +64,10 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
         </div>
       </div>
 
-      {/* Progress Card */}
+      )}
+
+      {visible('progress') && (
+
       <div className="cyber-card-glow rounded-2xl p-6 grid sm:grid-cols-4 gap-4 items-center">
         <div className="sm:col-span-2 space-y-2">
           <div className="flex items-center justify-between text-sm">
@@ -80,7 +88,10 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
         </div>
       </div>
 
-      {/* 4 Sub-views */}
+      )}
+
+      {visible('workspace') && (
+
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'timeline', label: '1. Dòng Thời Gian Trực Quan (Timeline)' },
@@ -226,6 +237,8 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
           })}
         </div>
       )}
+      )}
+
     </div>
   );
 };
