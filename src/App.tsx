@@ -13,7 +13,9 @@ import { CorporatePage } from './pages/CorporatePage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { RobotOSPage } from './pages/RobotOSPage';
 import { TechPage } from './pages/TechPage';
-import { getCoreTemplate } from './features/core-ui';
+import { getCoreTemplate, getCoreRoutePuckData } from './features/core-ui';
+import type { CoreContentRoute } from './features/core-ui/route-slot';
+import { PuckPageRenderer } from './features/page-builder/puck/renderer';
 
 const ROUTES: readonly RoutePath[] = [
   '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin', '/builder', '/page',
@@ -59,25 +61,24 @@ class RouteErrorBoundary extends Component<
 }
 
 function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: Lang) {
-  const page = (() => {
-    switch (route) {
+  if (getCoreTemplate(route)) {
+    return <PuckPageRenderer data={getCoreRoutePuckData(route as CoreContentRoute)} navigate={navigate} lang={lang} />;
+  }
+
+  switch (route) {
+    case '/partner': return <PartnerGatePage />;
+    case '/admin': return <AdminGatePage />;
+    case '/builder': return <BuilderPage />;
+    case '/page': return <PublishedPage />;
     case '/tech': return <TechPage />;
     case '/roadmap': return <RoadmapPage navigate={navigate} />;
     case '/about': return <AboutPage navigate={navigate} />;
     case '/os': return <RobotOSPage navigate={navigate} />;
     case '/academy': return <AcademyPage />;
-    case '/partner': return <PartnerGatePage />;
-    case '/admin': return <AdminGatePage />;
-    case '/builder': return <BuilderPage />;
-    case '/page': return <PublishedPage />;
     case '/corporate':
     default: return <CorporatePage navigate={navigate} lang={lang} />;
-    }
-  })();
-  const template = getCoreTemplate(route);
-  return template ? <div className="min-w-0 w-full" data-core-template={template.id} data-core-template-version="1">{page}</div> : page;
+  }
 }
-
 export default function App() {
   const [route, setRoute] = useState<RoutePath>(parseRoute);
   const [lang, setLang] = useState<Lang>('VI');
