@@ -15,6 +15,7 @@ type BuilderMode = 'puck' | 'grapesjs';
 type AccessState = 'checking' | 'allowed' | 'denied' | 'error';
 type PageSummary = { slug: string; title: string; engine: BuilderMode; status: string; version: number; updatedAt: string };
 type VersionEntry = { version: number; title: string; engine: BuilderMode; createdAt: string; createdBy: string; action: string; restoredFrom?: number };
+type PageSnapshot = { slug: string; title: string; engine: BuilderMode; draft: { data: PuckPageData | GrapesProjectData; html?: string; css?: string }; status: string; version: number };
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const BuilderPage: React.FC = () => {
@@ -30,6 +31,7 @@ export const BuilderPage: React.FC = () => {
   const [activePage, setActivePage] = useState<PageSnapshot | null>(null);
   const [preview, setPreview] = useState(false);
   const [previewHtml, setPreviewHtml] = useState('');
+  const [previewCss, setPreviewCss] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const grapesHostRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +116,13 @@ export const BuilderPage: React.FC = () => {
     return { slug, title, engine: mode, data: grapesData, html: '', css: '' };
   }, [mode, slug, title, puckData, grapesData]);
 
+  const loadVersions = useCallback(async (pageSlug: string) => {
+    try {
+      const result = await request(`/api/page-builder/pages/${pageSlug}/versions`);
+      setVersions(result.versions || []);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Không thể tải lịch sử phiên bản.'); }
+  }, [request]);
+
   const save = useCallback(async (publish = false) => {
     if (!slugPattern.test(slug)) { setNotice('Slug chỉ được chứa chữ thường, số và dấu gạch ngang.'); return; }
     setBusy(true);
@@ -128,14 +137,7 @@ export const BuilderPage: React.FC = () => {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Không thể lưu trang.');
     } finally { setBusy(false); }
-  }, [slug, currentPayload, request, loadPages]);
-
-  const loadVersions = useCallback(async (pageSlug: string) => {
-    try {
-      const result = await request(`/api/page-builder/pages/${pageSlug}/versions`);
-      setVersions(result.versions || []);
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Không thể tải lịch sử phiên bản.'); }
-  }, [request]);
+  }, [slug, currentPayload, request, loadPages, loadVersions]);
 
   const openPage = useCallback(async (pageSlug: string) => {
     setBusy(true);
@@ -149,8 +151,13 @@ export const BuilderPage: React.FC = () => {
       setPreview(false);
       if (page.engine === 'puck') setPuckData(page.draft.data as PuckPageData);
       else {
-        pendingGrapesDataRef.current = page.draft.data as GrapesProjectData;
-        setGrapesData(page.draft.data as GrapesProjectData);
+        const nextGrapesData = page.draft.data as GrapesProjectData;
+        pendingGrapesDataRef.current = nextGrapesData;
+        setGrapesData(nextGrapesData);
+        if (grapesEditorRef.current) {
+          grapesEditorRef.current.loadProjectData(nextGrapesData as Parameters<GrapesEditor['loadProjectData']>[0]);
+          pendingGrapesDataRef.current = null;
+        }
       }
       await loadVersions(pageSlug);
       setNotice(`Đã mở trang “${page.title}”.`);
@@ -178,7 +185,8 @@ export const BuilderPage: React.FC = () => {
       }
       const payload = currentPayload();
       const result = await request('/api/page-builder/preview', { method: 'POST', body: JSON.stringify(payload) });
-      setPreviewHtml(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:Arial,sans-serif}${result.css}</style></head><body>${result.html}</body></html>`);
+      setPreviewHtml(result.html || '');
+      setPreviewCss(result.css || '');
       setPreview(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Không thể tạo bản xem trước.');
@@ -243,10 +251,10 @@ export const BuilderPage: React.FC = () => {
             {preview ? (
               <div className="min-h-[680px]">
                 <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><span className="text-sm font-semibold text-slate-800">Preview · {title}</span><button type="button" onClick={() => setPreview(false)} className="text-sm text-slate-600 hover:text-slate-950">Quay lại Editor</button></div>
-                {mode === 'puck' ? <div className="min-h-[640px] bg-white p-6"><PuckPageRenderer data={puckData}/></div> : <GrapesPageRenderer html={previewHtml.match(/<body>([\\s\\S]*)<\\/body>/)?.[1] || ''} css={previewHtml.match(/<style>body\\{margin:0;font-family:Arial,sans-serif\\}([\\s\\S]*?)<\\/style>/)?.[1] || ''}/>}
+                {mode === 'puck' ? <div className="min-h-[640px] bg-white p-6"><PuckPageRenderer data={puckData}/></div> : <GrapesPageRenderer html={previewHtml} css={previewCss}/>}
               </div>
             ) : mode === 'puck' ? (
-              <div className="depa-puck-editor min-h-[720px]"><Puck config={puckConfig} data={puckData as Parameters<typeof Puck>[0]['data']} onChange={(next) => setPuckData(next as PuckPageData)} /></div>
+              <div className="depa-puck-editor min-h-[720px]"><Puck config={puckConfig as never} data={puckData as never} onChange={(next: unknown) => setPuckData(next as PuckPageData)} /></div>
             ) : <div className="depa-grapes-editor"><div ref={grapesHostRef}/></div>}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
