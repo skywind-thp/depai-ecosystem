@@ -215,18 +215,7 @@
   "accessibility": {
     "/corporate": {
       "issues": [],
-      "smallTargets": [
-        {
-          "text": "Xem Tài Liệu Kỹ Thuật L1 →",
-          "w": 188,
-          "h": 16
-        },
-        {
-          "text": "Liên Hệ Tư Vấn Trực Tiếp →",
-          "w": 188,
-          "h": 16
-        }
-      ],
+      "smallTargets": [],
       "tabIssues": [],
       "dupIds": [],
       "fieldFocusOutline": null,
@@ -290,6 +279,35 @@
       "publishedRendered": true,
       "draftNotExposed": true
     },
+    "coreRoutes": {
+      "/about": {
+        "rendered": true,
+        "hasH1": true,
+        "h1": "Kiến Tạo Hạ Tầng Trí Tuệ Vật Lý Tự Chủ Cho Việt Nam & Toàn Cầu",
+        "marker": "ABOUT US",
+        "markerFound": true,
+        "textLength": 1585,
+        "noUncaughtPageErrors": true
+      },
+      "/os": {
+        "rendered": true,
+        "hasH1": false,
+        "h1": "",
+        "marker": "DePAI_OS",
+        "markerFound": true,
+        "textLength": 1194,
+        "noUncaughtPageErrors": true
+      },
+      "/academy": {
+        "rendered": true,
+        "hasH1": true,
+        "h1": "Học Viện Kỹ Sư Trí Tuệ Vật Lý & Robotics",
+        "marker": "Học Viện Kỹ Sư",
+        "markerFound": true,
+        "textLength": 1236,
+        "noUncaughtPageErrors": true
+      }
+    },
     "notFoundRoute": true
   },
   "consoleErrors": [
@@ -306,6 +324,8 @@
     "docs/ui/evidence/builder-1366x768.png",
     "docs/ui/evidence/corporate-1920x1080.png",
     "docs/ui/evidence/mobile-menu-375x812.png",
-    "docs/ui/evidence/command-palette-1366x768.png"
+    "docs/ui/evidence/command-palette-1366x768.png",
+    "docs/ui/evidence/os-1366x768.png",
+    "docs/ui/evidence/academy-1366x768.png"
   ]
 }

@@ -19,16 +19,17 @@ Validate the Phase 4 UI changes across viewport sizes, keyboard interaction, ass
 | 375 × 812 | `/corporate`, `/tech`, `/roadmap`, `/about`, `/academy`, `/partner`, `/admin`, `/builder` | None (`375 / 375`) | [`corporate-375x812.png`](evidence/corporate-375x812.png), [`mobile-menu-375x812.png`](evidence/mobile-menu-375x812.png) | PASS |
 | 430 × 932 | `/corporate`, `/tech`, `/roadmap`, `/about`, `/academy`, `/partner`, `/admin`, `/builder` | None (`430 / 430`) | [`corporate-430x932.png`](evidence/corporate-430x932.png) | PASS |
 | 768 × 1024 | `/corporate`, `/tech`, `/roadmap`, `/about`, `/academy`, `/partner`, `/admin`, `/builder` | None (`768 / 768`) | [`corporate-768x1024.png`](evidence/corporate-768x1024.png) | PASS |
-| 1366 × 768 | `/corporate`, `/tech`, `/roadmap`, `/about`, `/academy`, `/partner`, `/admin`, `/builder` | None (`1366 / 1366`) | [`corporate-1366x768.png`](evidence/corporate-1366x768.png), [`about-1366x768.png`](evidence/about-1366x768.png), [`admin-1366x768.png`](evidence/admin-1366x768.png), [`builder-1366x768.png`](evidence/builder-1366x768.png), [`command-palette-1366x768.png`](evidence/command-palette-1366x768.png) | PASS |
+| 1366 × 768 | `/corporate`, `/tech`, `/roadmap`, `/about`, `/academy`, `/partner`, `/admin`, `/builder` | None (`1366 / 1366`) | [`corporate-1366x768.png`](evidence/corporate-1366x768.png), [`about-1366x768.png`](evidence/about-1366x768.png), [`os-1366x768.png`](evidence/os-1366x768.png), [`academy-1366x768.png`](evidence/academy-1366x768.png), [`admin-1366x768.png`](evidence/admin-1366x768.png), [`builder-1366x768.png`](evidence/builder-1366x768.png), [`command-palette-1366x768.png`](evidence/command-palette-1366x768.png) | PASS |
 | 1920 × 1080 | `/corporate`, `/tech`, `/roadmap`, `/about`, `/academy`, `/partner`, `/admin`, `/builder` | None (`1920 / 1920`) | [`corporate-1920x1080.png`](evidence/corporate-1920x1080.png) | PASS |
 
-## Accessibility Audit Results (WCAG 2.2 AA)
+## Project-Specific Automated DOM Accessibility Audit
+> **Scope disclosure:** These automated checks are a **project-specific automated DOM audit** run in Playwright/Chrome (no `axe-core` package added). They do **not** constitute a complete WCAG 2.2 AA conformance assessment; manual desktop screen-reader testing remains a separate pre-merge gate.
 
 | Check | Result | Notes |
 |---|---|---|
 | Accessible names & form labels | PASS | 0 missing accessible names or unlabeled inputs on `/corporate`, `/about`, `/admin`, `/builder` |
 | Landmark & ARIA roles | PASS | Fixed `SuperAppDock` `<div aria-label>` → `<nav aria-label>` (`DEF-002`) |
-| `aria-controls` live DOM targets | PASS | Fixed `#mobile-navigation` to stay mounted with `hidden={!mobileOpen}` (`DEF-003`) |
+| `aria-controls` live DOM targets | PASS | Kept `#mobile-navigation` mounted with `hidden={!mobileOpen}` (`DEF-003`) |
 | Visible focus indicator | PASS | Removed `outline: none` override on `.ds-field__control:focus` (`DEF-004`) |
 | Command Palette focus management | PASS | `#command-search` focused on open, `Shift+Tab` trapped, `Escape` closes and restores focus to trigger |
 | About page tabs keyboard navigation | PASS | 4 tabs support `ArrowRight`, `Home`, `End`, and valid `aria-selected` / `tabpanel` associations |
@@ -36,38 +37,41 @@ Validate the Phase 4 UI changes across viewport sizes, keyboard interaction, ass
 | Color contrast (automated luminance check) | PASS | 0 low-contrast flags on `/corporate`, `/about`, `/admin`, `/builder` |
 | Duplicate IDs | PASS | 0 duplicate IDs across audited routes |
 | Reduced motion preference | PASS | `prefers-reduced-motion: reduce` media query verified active |
-| Touch targets (WCAG 2.5.8 ≥ 24×24px) | PASS (with 2 minor inline link notes) | Fixed language switch buttons and footer links to `min-height: 24px` (`DEF-005`). Two inline CTA text links on `/corporate` (`Xem Tài Liệu Kỹ Thuật L1 →`, `Liên Hệ Tư Vấn Trực Tiếp →`) remain `188 × 16px` (P3 inline text spacing). |
-| Screen-reader manual verification (NVDA/VoiceOver) | BLOCKED | Not available in headless Linux remote container |
+| Touch targets (WCAG 2.5.8 ≥ 24×24px) | PASS | **0 small targets** on `/corporate`, `/about`, `/admin`, `/builder` after fixing language switch, footer links, and the two FAQ inline CTA buttons (`DEF-005`) |
+| Screen-reader manual verification (NVDA/VoiceOver) | BLOCKED | Not available in headless Linux remote container (required pre-merge gate) |
 
 ## Functional Regression Results
 
 | Journey | Status | Evidence / Notes |
 |---|---|---|
-| 1. Public Corporate & About rendering | PASS | Fixed P0 blank page on `/about`, `/os`, `/academy` (`DEF-001`) |
-| 2. FAQ search & accordion toggle | PASS | `scripts/qa-phase-4-6.py` verified filter (`ZKP`) and `aria-expanded` toggle |
-| 3. About tab navigation (keyboard) | PASS | `ArrowRight`, `End`, `Home` verified across 4 tabs |
-| 4. Contact form submission | PASS | Mocked `POST /api/contact` returned ticket `DEPAI-QA-001`, displayed cleanly |
-| 5. Unauthenticated user → Admin / Builder | PASS | `/#/admin` prompts Google Sign-In; `/#/builder` denies access |
-| 6. Authenticated non-admin → Admin | BLOCKED | Requires live Firebase Auth user token or Firebase Auth Emulator (no production creds used) |
-| 7–13. Admin Puck & GrapesJS create / save draft / reopen / preview / publish / version restore | BLOCKED (browser E2E) / PASS (API unit tests) | Live authenticated browser E2E requires Firebase Auth admin custom claim (`admin=true`). Backend persistence, engine immutability, versioning, restore, and isolation are covered by `test/page-builder.test.mjs` (PASS). |
-| 14. Public rendering excludes drafts | PASS | Mocked `/#/page?slug=demo-published` rendered published content; `/#/page?slug=draft-only` returned 404 message |
-| 15. Unknown hash route handling | PASS | `/#/nonexistent-qa-route` renders `NotFoundView` |
+| 1. Public Corporate rendering | PASS | Screenshot + 0 overflow across 5 viewports |
+| 2. DEF-001 runtime: `/#/about` | PASS | `rendered: true`, `hasH1: true`, `markerFound: true` (`ABOUT US`), `textLength: 1585`, `noUncaughtPageErrors: true` ([`about-1366x768.png`](evidence/about-1366x768.png)) |
+| 3. DEF-001 runtime: `/#/os` | PASS | `rendered: true`, `markerFound: true` (`DePAI_OS`), `textLength: 1194`, `noUncaughtPageErrors: true` ([`os-1366x768.png`](evidence/os-1366x768.png)). Minor P3: no semantic `<h1>` on cockpit bar. |
+| 4. DEF-001 runtime: `/#/academy` | PASS | `rendered: true`, `hasH1: true`, `markerFound: true` (`Học Viện Kỹ Sư`), `textLength: 1236`, `noUncaughtPageErrors: true` ([`academy-1366x768.png`](evidence/academy-1366x768.png)) |
+| 5. FAQ search & accordion toggle | PASS | `scripts/qa-phase-4-6.py` verified filter (`ZKP`) and `aria-expanded` toggle |
+| 6. About tab navigation (keyboard) | PASS | `ArrowRight`, `End`, `Home` verified across 4 tabs |
+| 7. Contact form submission | PASS | Mocked `POST /api/contact` returned ticket `DEPAI-QA-001`, displayed cleanly |
+| 8. Unauthenticated user → Admin / Builder | PASS | `/#/admin` prompts Google Sign-In; `/#/builder` denies access |
+| 9. Authenticated non-admin → Admin | BLOCKED | Requires live Firebase Auth user token or Firebase Auth Emulator (no production creds used) |
+| 10. Admin Puck & GrapesJS create / save draft / reopen / preview / publish / version restore | BLOCKED (browser E2E) / PASS (API unit tests) | Live authenticated browser E2E requires Firebase Auth admin custom claim (`admin=true`). Backend persistence, engine immutability, versioning, restore, and isolation pass in `test/page-builder.test.mjs`. |
+| 11. Public rendering excludes drafts | PASS | Mocked `/#/page?slug=demo-published` rendered published content; `/#/page?slug=draft-only` returned 404 message |
+| 12. Unknown hash route handling | PASS | `/#/nonexistent-qa-route` renders `NotFoundView` |
 
 ## Defects Identified and Fixed
 
 | ID | Severity | Component | Issue | Fix | Retest |
 |---|---|---|---|---|---|
-| DEF-001 | **P0** | `src/features/page-builder/puck/schema.tsx` | `getCoreRoutePuckData()` emits `type: 'CoreRoute'` for `/about`, `/os`, `/academy`, but `CoreRoute` was missing from `puckConfig.components`, causing completely blank pages. | Registered `CoreRoute` component rendering `<CoreRouteSlot route={route} />`. Added regression test in `test/frontend-modules.test.mjs`. | PASS (Playwright + screenshot) |
-| DEF-002 | **P2** | `src/components/SuperAppDock.tsx` | `<div className="quick-dock" aria-label="Truy cập nhanh">` violated `aria-prohibited-attr` (generic element with `aria-label` and no role). | Changed outer wrapper from `<div>` to semantic `<nav>`. | PASS (0 ARIA issues) |
-| DEF-003 | **P2** | `src/components/Navbar.tsx` | Mobile menu toggle had `aria-controls="mobile-navigation"` while `#mobile-navigation` was unmounted when closed. | Kept `#mobile-navigation` mounted with `hidden={!mobileOpen}` so `aria-controls` always targets a live element. | PASS (0 ARIA issues) |
-| DEF-004 | **P2** | `src/design-system/components/components.css` | `.ds-field__control:focus { outline: none; }` overrode `.ds-field__control:focus-visible` outline rule. | Removed `outline: none;` from `:focus` rule. | PASS (regression test) |
-| DEF-005 | **P2** | `src/index.css`, `src/components/Footer.tsx` | Language switch buttons (`34×21px`) and footer links (`16–17px` tall) were below WCAG 2.5.8 24px height minimum. | Added `min-height: 24px` to `.language-switch button` and `min-h-[24px]` to footer links/buttons. | PASS (0 small targets on `/about`, `/admin`, `/builder`) |
-| DEF-006 | **P3** | `src/pages/AboutPage.tsx` | Stray literal `\n` string rendered above `<DataNotice />` on line 58. | Replaced literal `\n` with actual newline. | PASS (regression test) |
+| DEF-001 | **P0** | `src/features/page-builder/puck/schema.tsx` | `getCoreRoutePuckData()` emits `type: 'CoreRoute'` for `/about`, `/os`, `/academy`, but `CoreRoute` was missing from `puckConfig.components`, causing completely blank pages. | Registered `CoreRoute` component rendering `<CoreRouteSlot route={route} />`. Added regression test in `test/frontend-modules.test.mjs` and per-route runtime Playwright assertions + screenshots for `/#/about`, `/#/os`, `/#/academy`. | PASS |
+| DEF-002 | **P2** | `src/components/SuperAppDock.tsx` | `<div className="quick-dock" aria-label="Truy cập nhanh">` violated `aria-prohibited-attr`. | Changed outer wrapper from `<div>` to semantic `<nav>`. | PASS |
+| DEF-003 | **P2** | `src/components/Navbar.tsx` | Mobile menu toggle had `aria-controls="mobile-navigation"` while `#mobile-navigation` was unmounted when closed. | Kept `#mobile-navigation` mounted with `hidden={!mobileOpen}` so `aria-controls` always targets a live element. | PASS |
+| DEF-004 | **P2** | `src/design-system/components/components.css` | `.ds-field__control:focus { outline: none; }` overrode `.ds-field__control:focus-visible`. | Removed `outline: none;` from `:focus` rule. | PASS |
+| DEF-005 | **P2** | `src/index.css`, `src/components/Footer.tsx`, `src/pages/CorporatePage.tsx` | Language switch buttons (`34×21px`), footer links (`16–17px`), and two FAQ inline CTA buttons (`188×16px`) were below WCAG 2.5.8 `24px` height minimum. | Added `min-height: 24px` / `inline-flex min-h-[24px] items-center` to all affected controls. | PASS (`smallTargets: []` on all 4 audited routes) |
+| DEF-006 | **P3** | `src/pages/AboutPage.tsx` | Stray literal `\n` string rendered above `<DataNotice />` on line 58. | Replaced literal `\n` with actual newline. | PASS (`about-1366x768.png`) |
 
-## Remaining Issues / Blockers
-- **P3 minor:** Two inline text links on `/corporate` (`188 × 16px` bounding box) — non-blocking, inline text exception applies under WCAG 2.5.8, can be padded in a future polish pass.
-- **BLOCKED (environment):** Live authenticated browser E2E for non-admin denial, admin Puck/GrapesJS authoring, version restore, and manual screen-reader checks (VoiceOver/NVDA) require a Firebase Auth Emulator / test admin account and interactive desktop assistive technology. Backend API enforcement for all of these flows passes in `test/auth-and-routes.test.mjs` and `test/page-builder.test.mjs`.
-- **Note:** Automated accessibility checks used a custom Playwright WCAG 2.2 AA DOM audit script (not the `axe-core` npm package) to avoid adding unapproved dependencies.
+## Remaining Issues / Pre-Merge Gates
+- **BLOCKED (environment):** Authenticated browser E2E against isolated staging or Firebase Auth Emulator (non-admin denial, admin Puck/GrapesJS authoring, publish, version restore, and isolation) remains required before merge.
+- **BLOCKED (environment):** Manual desktop screen-reader verification (NVDA or VoiceOver) covering landmarks, headings, tab semantics, form labels/errors, dialog focus, and status announcements remains required before merge.
+- **P3 note:** `/#/os` cockpit renders cleanly with full simulation content (`DePAI_OS`, `1194` chars) and zero page errors, but does not currently expose a semantic `<h1>` heading.
 
 ## Constraints Confirmed
 - No production deployment performed.

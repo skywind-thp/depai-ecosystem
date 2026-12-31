@@ -447,7 +447,37 @@ def main() -> int:
             "draftNotExposed": draft_blocked,
         }
 
-        # 3e. NotFoundView for unknown route
+        # 3e. Explicit runtime verification for DEF-001 core routes (/about, /os, /academy)
+        core_route_checks = {}
+        for route_path, expected_marker, save_shot in [
+            ("/about", "ABOUT US", False),
+            ("/os", "DePAI_OS", True),
+            ("/academy", "Học Viện Kỹ Sư", True),
+        ]:
+            errors_before = len(report["pageErrors"])
+            page.goto(f"{BASE_URL}/#{route_path}", wait_until="networkidle")
+            page.wait_for_timeout(300)
+            main_text = page.inner_text("main").strip()
+            has_h1 = page.locator("main h1").count() > 0
+            h1_text = page.locator("main h1").first.inner_text().strip() if has_h1 else ""
+            marker_found = expected_marker.lower() in main_text.lower()
+            no_new_errors = len(report["pageErrors"]) == errors_before
+            core_route_checks[route_path] = {
+                "rendered": len(main_text) > 100 and marker_found,
+                "hasH1": has_h1,
+                "h1": h1_text,
+                "marker": expected_marker,
+                "markerFound": marker_found,
+                "textLength": len(main_text),
+                "noUncaughtPageErrors": no_new_errors,
+            }
+            if save_shot:
+                shot_name = EVIDENCE_DIR / f"{route_path.strip('/')}-1366x768.png"
+                page.screenshot(path=str(shot_name), full_page=False)
+                report["screenshots"].append(str(shot_name))
+        report["regression"]["coreRoutes"] = core_route_checks
+
+        # 3f. NotFoundView for unknown route
         page.goto(f"{BASE_URL}/#/nonexistent-qa-route", wait_until="networkidle")
         page.wait_for_timeout(150)
         not_found_ok = page.get_by_text("Không tìm thấy trang").count() > 0
