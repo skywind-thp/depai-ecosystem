@@ -44,7 +44,8 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
       <div className="pointer-events-none fixed inset-0 cyber-grid opacity-55" />
       <div className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-cyan-500/10 blur-[120px] rounded-full" />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10">\n        <DataNotice />
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10">
+        <DataNotice />
         {/* 1. HERO SECTION */}
         <section className="grid lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
