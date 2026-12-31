@@ -2,10 +2,10 @@ export type PuckPageData = { content: Array<{ type: string; props: Record<string
 
 export const defaultPuckData: PuckPageData = {
   content: [
-    { type: 'Hero', props: { id: 'Hero-1', title: 'Build the DePAI experience', body: 'Compose responsive React pages from reusable, governed components.', cta: 'Explore the ecosystem' } },
-    { type: 'Feature', props: { id: 'Feature-1', title: 'Component-driven design', body: 'Use consistent sections and content blocks across the DePAI website.' } },
+    { type: 'Hero', props: { id: 'Hero-1', title: 'DePAI core interface', body: 'Manage the main DePAI experience with reusable, responsive and governed React components.', cta: 'Explore the ecosystem' } },
+    { type: 'Feature', props: { id: 'Feature-1', title: 'Component-driven design', body: 'Keep navigation, content sections and shared interface patterns consistent across DePAI.' } },
   ],
-  root: { props: { title: 'DePAI page draft' } },
+  root: { props: { title: 'DePAI core UI draft' } },
 };
 
 export const puckConfig = {
