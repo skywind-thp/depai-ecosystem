@@ -196,6 +196,302 @@ app.get('/api/admin/me', rateLimit({ max: 30 }), async (req, res) => {
   return res.json({ ok: true, uid: decoded.uid });
 });
 
+
+const PAGE_BUILDER_MAX_BYTES = 1024 * 1024;
+const PAGE_BUILDER_ENGINES = new Set(['puck', 'grapesjs']);
+const PAGE_BUILDER_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PAGE_BUILDER_TAGS = [
+  'main','section','article','header','footer','nav','div','span','p','h1','h2','h3','h4',
+  'ul','ol','li','a','button','strong','em','b','i','small','blockquote','figure','figcaption',
+  'img','picture','source','video','br','hr'
+];
+const PAGE_BUILDER_ATTRIBUTES = {
+  '*': ['class','id','title','role','aria-label','data-section'],
+  a: ['href','target','rel'],
+  img: ['src','alt','width','height','loading'],
+  source: ['src','type','media'],
+  video: ['src','controls','poster','muted','loop'],
+  button: ['type','disabled'],
+};
+const PAGE_BUILDER_STYLE_PROPERTIES = [
+  'color','background-color','font-family','font-size','font-weight','font-style','line-height',
+  'text-align','text-decoration','letter-spacing','text-transform','margin','margin-top','margin-right',
+  'margin-bottom','margin-left','padding','padding-top','padding-right','padding-bottom','padding-left',
+  'display','flex','flex-direction','flex-wrap','align-items','align-content','justify-content','gap',
+  'grid-template-columns','grid-template-rows','grid-column','grid-row','width','min-width','max-width',
+  'height','min-height','max-height','box-sizing','border','border-radius','border-width','border-style',
+  'border-color','box-shadow','opacity','overflow','object-fit','position','top','right','bottom','left',
+  'transform','transition'
+];
+const pageHtmlSanitizer = (await import('sanitize-html')).default;
+
+function sanitizePageHtml(input) {
+  return pageHtmlSanitizer(String(input || ''), {
+    allowedTags: PAGE_BUILDER_TAGS,
+    allowedAttributes: PAGE_BUILDER_ATTRIBUTES,
+    allowedSchemes: ['http','https','mailto','tel'],
+    allowProtocolRelative: false,
+    disallowedTagsMode: 'discard',
+    enforceHtmlBoundary: true,
+    allowedStyles: Object.fromEntries(PAGE_BUILDER_TAGS.map((tag) => [tag, {
+      'color': [/^(?!.*(?:url|expression|javascript|@)).{1,100}$/i],
+      'background-color': [/^(?!.*(?:url|expression|javascript|@)).{1,100}$/i],
+      'font-size': [/^(?:[0-9.]+(?:px|rem|em|%|vw))$/i],
+      'font-weight': [/^(?:normal|bold|[1-9]00)$/i],
+      'text-align': [/^(?:left|right|center|justify)$/i],
+      'margin': [/^[0-9 .%a-z-]{1,80}$/i],
+      'padding': [/^[0-9 .%a-z-]{1,80}$/i],
+      'display': [/^(?:block|inline|inline-block|flex|grid|none)$/i],
+      'gap': [/^[0-9 .%a-z-]{1,40}$/i],
+      'width': [/^[0-9 .%a-z-]{1,40}$/i],
+      'max-width': [/^[0-9 .%a-z-]{1,40}$/i],
+      'border': [/^(?!.*(?:url|expression|javascript|@)).{1,100}$/i],
+      'border-radius': [/^[0-9 .%a-z-]{1,40}$/i],
+    }])) ,
+    transformTags: {
+      a: (tagName, attribs) => ({
+        tagName,
+        attribs: {
+          ...attribs,
+          ...(attribs.target === '_blank' ? { rel: 'noopener noreferrer' } : {}),
+        },
+      }),
+    },
+  });
+}
+
+function sanitizePageCss(input) {
+  const css = String(input || '').slice(0, PAGE_BUILDER_MAX_BYTES);
+  if (/@import|@charset|@namespace|expression\\s*\\(|javascript:|vbscript:|behavior\\s*:|-moz-binding|url\\s*\\(/i.test(css)) {
+    throw new Error('CSS contains a prohibited construct.');
+  }
+  const allowed = new Set(PAGE_BUILDER_STYLE_PROPERTIES);
+  const rules = [];
+  const pattern = /([^{}]+)\\{([^{}]*)\\}/g;
+  let match;
+  while ((match = pattern.exec(css)) !== null) {
+    const selector = match[1].trim();
+    if (!selector || selector.length > 300 || !/^[.#a-zA-Z0-9_\\s,:>+~*\\[\\]="'-]+$/.test(selector)) continue;
+    const declarations = [];
+    for (const declaration of match[2].split(';')) {
+      const colon = declaration.indexOf(':');
+      if (colon < 1) continue;
+      const property = declaration.slice(0, colon).trim().toLowerCase();
+      const value = declaration.slice(colon + 1).trim();
+      if (!allowed.has(property) || !value || value.length > 160) continue;
+      if (/[<>\\\\]|url|expression|javascript|vbscript|@|!important/i.test(value)) continue;
+      if (!/^[a-zA-Z0-9#(),.%\\s_-]+$/.test(value)) continue;
+      declarations.push(property + ':' + value);
+    }
+    if (declarations.length) rules.push(selector + '{' + declarations.join(';') + '}');
+  }
+  return rules.join('\\n');
+}
+
+function validatePuckData(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!Array.isArray(data.content) || data.content.length > 300) return false;
+  if (!data.root || typeof data.root !== 'object' || Array.isArray(data.root)) return false;
+  const seen = new Set();
+  const visit = (value, depth = 0) => {
+    if (depth > 12) return false;
+    if (value === null || typeof value === 'boolean' || typeof value === 'number') return true;
+    if (typeof value === 'string') return value.length <= 12000;
+    if (Array.isArray(value)) return value.length <= 500 && value.every((item) => visit(item, depth + 1));
+    if (typeof value !== 'object') return false;
+    if (seen.has(value)) return false;
+    seen.add(value);
+    const keys = Object.keys(value);
+    if (keys.length > 100) return false;
+    const valid = keys.every((key) => key.length <= 100 && !['__proto__','prototype','constructor'].includes(key) && visit(value[key], depth + 1));
+    seen.delete(value);
+    return valid;
+  };
+  return visit(data);
+}
+
+function normalizePagePayload(body) {
+  const slug = cleanString(body?.slug, 80).toLowerCase();
+  const title = cleanString(body?.title, 120);
+  const engine = body?.engine;
+  if (!PAGE_BUILDER_SLUG.test(slug)) throw new Error('Invalid page slug.');
+  if (!title) throw new Error('Page title is required.');
+  if (!PAGE_BUILDER_ENGINES.has(engine)) throw new Error('Unsupported page builder engine.');
+  const data = body?.data;
+  const serialized = JSON.stringify(data);
+  if (!serialized || Buffer.byteLength(serialized, 'utf8') > PAGE_BUILDER_MAX_BYTES) throw new Error('Page content exceeds the 1 MB limit.');
+  if (engine === 'puck' && !validatePuckData(data)) throw new Error('Invalid Puck page schema.');
+  if (engine === 'grapesjs' && (!data || typeof data !== 'object' || Array.isArray(data))) throw new Error('Invalid GrapesJS project data.');
+  if (engine === 'grapesjs') {
+    const html = sanitizePageHtml(body.html || '');
+    const css = sanitizePageCss(body.css || '');
+    return { slug, title, engine, data, html, css };
+  }
+  return { slug, title, engine, data };
+}
+
+function requirePageBuilderAdmin() {
+  return async (req, res, next) => {
+    const decoded = await getVerifiedUser(req);
+    if (!decoded) return res.status(401).json({ error: 'Authentication required.' });
+    if (decoded.admin !== true) return res.status(403).json({ error: 'Administrator access required.' });
+    if (!adminDb) return res.status(503).json({ error: 'Page Builder storage is unavailable.' });
+    req.adminUser = decoded;
+    return next();
+  };
+}
+
+const pageBuilderAdmin = requirePageBuilderAdmin();
+const pageCollection = () => adminDb.collection('page_builder_pages');
+
+app.get('/api/page-builder/pages', rateLimit({ max: 60 }), pageBuilderAdmin, async (_req, res) => {
+  try {
+    const snapshot = await pageCollection().orderBy('updatedAt', 'desc').limit(100).get();
+    return res.set('Cache-Control', 'no-store').json({ pages: snapshot.docs.map((doc) => {
+      const row = doc.data();
+      return { slug: doc.id, title: row.title, engine: row.engine, status: row.status, updatedAt: row.updatedAt, publishedAt: row.publishedAt || null, version: row.version || 0 };
+    }) });
+  } catch (error) {
+    console.error('Page Builder list failed:', error instanceof Error ? error.message : String(error));
+    return res.status(500).json({ error: 'Unable to load pages.' });
+  }
+});
+
+app.get('/api/page-builder/pages/:slug', rateLimit({ max: 60 }), pageBuilderAdmin, async (req, res) => {
+  const slug = cleanString(req.params.slug, 80).toLowerCase();
+  if (!PAGE_BUILDER_SLUG.test(slug)) return res.status(400).json({ error: 'Invalid page slug.' });
+  try {
+    const snapshot = await pageCollection().doc(slug).get();
+    if (!snapshot.exists) return res.status(404).json({ error: 'Page not found.' });
+    return res.set('Cache-Control', 'no-store').json({ page: { slug, ...snapshot.data() } });
+  } catch (error) {
+    console.error('Page Builder read failed:', error instanceof Error ? error.message : String(error));
+    return res.status(500).json({ error: 'Unable to load page.' });
+  }
+});
+
+app.post('/api/page-builder/preview', rateLimit({ max: 30 }), pageBuilderAdmin, async (req, res) => {
+  try {
+    const normalized = normalizePagePayload(req.body);
+    if (normalized.engine !== 'grapesjs') return res.status(400).json({ error: 'Server preview is only required for GrapesJS pages.' });
+    return res.set('Cache-Control', 'no-store').json({ html: normalized.html, css: normalized.css });
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid page content.' });
+  }
+});
+
+app.post('/api/page-builder/pages/:slug/save', rateLimit({ max: 30 }), pageBuilderAdmin, async (req, res) => {
+  const slug = cleanString(req.params.slug, 80).toLowerCase();
+  if (!PAGE_BUILDER_SLUG.test(slug)) return res.status(400).json({ error: 'Invalid page slug.' });
+  try {
+    const payload = normalizePagePayload({ ...req.body, slug });
+    const pageRef = pageCollection().doc(slug);
+    const now = new Date().toISOString();
+    const saved = await adminDb.runTransaction(async (transaction) => {
+      const currentSnapshot = await transaction.get(pageRef);
+      const current = currentSnapshot.exists ? currentSnapshot.data() : {};
+      if (current.engine && current.engine !== payload.engine) throw new Error('A page cannot change builder engine after creation.');
+      const version = (Number(current.version) || 0) + 1;
+      const record = {
+        title: payload.title, engine: payload.engine, draft: payload.engine === 'grapesjs'
+          ? { data: payload.data, html: payload.html, css: payload.css }
+          : { data: payload.data },
+        version, status: current.status === 'published' ? 'published' : 'draft',
+        createdBy: current.createdBy || req.adminUser.uid, updatedBy: req.adminUser.uid,
+        createdAt: current.createdAt || now, updatedAt: now,
+        published: current.published || null, publishedAt: current.publishedAt || null,
+      };
+      transaction.set(pageRef, record);
+      transaction.create(pageRef.collection('versions').doc(String(version).padStart(8, '0')), {
+        version, title: payload.title, engine: payload.engine, snapshot: record.draft,
+        createdAt: now, createdBy: req.adminUser.uid, action: 'save',
+      });
+      return { version, updatedAt: now, status: record.status };
+    });
+    return res.status(200).set('Cache-Control', 'no-store').json({ ok: true, slug, ...saved });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to save page.';
+    return res.status(message.includes('engine after creation') ? 409 : 400).json({ error: message });
+  }
+});
+
+app.post('/api/page-builder/pages/:slug/publish', rateLimit({ max: 15 }), pageBuilderAdmin, async (req, res) => {
+  const slug = cleanString(req.params.slug, 80).toLowerCase();
+  if (!PAGE_BUILDER_SLUG.test(slug)) return res.status(400).json({ error: 'Invalid page slug.' });
+  try {
+    const payload = normalizePagePayload({ ...req.body, slug });
+    const pageRef = pageCollection().doc(slug);
+    const now = new Date().toISOString();
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(pageRef);
+      const current = snapshot.exists ? snapshot.data() : {};
+      if (current.engine && current.engine !== payload.engine) throw new Error('A page cannot change builder engine after creation.');
+      const version = (Number(current.version) || 0) + 1;
+      const published = payload.engine === 'grapesjs'
+        ? { data: payload.data, html: payload.html, css: payload.css }
+        : { data: payload.data };
+      const record = {
+        title: payload.title, engine: payload.engine, draft: published, published,
+        version, status: 'published', createdBy: current.createdBy || req.adminUser.uid,
+        updatedBy: req.adminUser.uid, publishedBy: req.adminUser.uid,
+        createdAt: current.createdAt || now, updatedAt: now, publishedAt: now,
+      };
+      transaction.set(pageRef, record);
+      transaction.create(pageRef.collection('versions').doc(String(version).padStart(8, '0')), {
+        version, title: payload.title, engine: payload.engine, snapshot: published,
+        createdAt: now, createdBy: req.adminUser.uid, action: 'publish',
+      });
+      return { version, publishedAt: now };
+    });
+    return res.set('Cache-Control', 'no-store').json({ ok: true, slug, status: 'published', ...result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to publish page.';
+    return res.status(message.includes('engine after creation') ? 409 : 400).json({ error: message });
+  }
+});
+
+app.get('/api/page-builder/pages/:slug/versions', rateLimit({ max: 60 }), pageBuilderAdmin, async (req, res) => {
+  const slug = cleanString(req.params.slug, 80).toLowerCase();
+  if (!PAGE_BUILDER_SLUG.test(slug)) return res.status(400).json({ error: 'Invalid page slug.' });
+  try {
+    const snapshot = await pageCollection().doc(slug).collection('versions').orderBy('version', 'desc').limit(50).get();
+    return res.set('Cache-Control', 'no-store').json({ versions: snapshot.docs.map((doc) => doc.data()) });
+  } catch (error) {
+    console.error('Page Builder version history failed:', error instanceof Error ? error.message : String(error));
+    return res.status(500).json({ error: 'Unable to load version history.' });
+  }
+});
+
+app.post('/api/page-builder/pages/:slug/restore/:version', rateLimit({ max: 15 }), pageBuilderAdmin, async (req, res) => {
+  const slug = cleanString(req.params.slug, 80).toLowerCase();
+  const version = Number(req.params.version);
+  if (!PAGE_BUILDER_SLUG.test(slug) || !Number.isInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid page or version.' });
+  try {
+    const pageRef = pageCollection().doc(slug);
+    const sourceRef = pageRef.collection('versions').doc(String(version).padStart(8, '0'));
+    const now = new Date().toISOString();
+    const result = await adminDb.runTransaction(async (transaction) => {
+      const [pageSnapshot, sourceSnapshot] = await Promise.all([transaction.get(pageRef), transaction.get(sourceRef)]);
+      if (!pageSnapshot.exists || !sourceSnapshot.exists) throw new Error('Page or version not found.');
+      const current = pageSnapshot.data();
+      const source = sourceSnapshot.data();
+      if (current.engine !== source.engine) throw new Error('Version engine does not match current page.');
+      const nextVersion = (Number(current.version) || 0) + 1;
+      const record = { ...current, draft: source.snapshot, version: nextVersion, status: current.status === 'published' ? 'published' : 'draft', updatedAt: now, updatedBy: req.adminUser.uid };
+      transaction.set(pageRef, record);
+      transaction.create(pageRef.collection('versions').doc(String(nextVersion).padStart(8, '0')), {
+        version: nextVersion, title: source.title, engine: source.engine, snapshot: source.snapshot,
+        createdAt: now, createdBy: req.adminUser.uid, action: 'restore', restoredFrom: version,
+      });
+      return { version: nextVersion, updatedAt: now };
+    });
+    return res.json({ ok: true, slug, ...result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unable to restore version.';
+    return res.status(message.includes('not found') ? 404 : 400).json({ error: message });
+  }
+});
+
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
 app.use(express.static(path.join(__dirname, 'dist'), { index: false, maxAge: process.env.NODE_ENV === 'production' ? '1h' : 0 }));
 app.get('*', (_req, res) => {
