@@ -1,0 +1,50 @@
+name: QE-002 API Integration Tests
+
+on:
+  push:
+    branches: ["qe/qe-002-*"]
+  pull_request:
+    branches: ["feature/grapesjs-puck-page-builder", "main"]
+    paths:
+      - "server/**"
+      - "firebase.api-emulator.json"
+      - "scripts/lib/emulator-harness.mjs"
+      - "scripts/run-qe-002-api-integration.mjs"
+      - ".github/workflows/qe-api-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qe-api-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-integration-emulator:
+    name: API Integration Tests (QE-002)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run QE-002 API Integration suite
+        run: node scripts/run-qe-002-api-integration.mjs
+      - name: Upload QE-002 evidence artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qe-002-evidence
+          path: docs/qe/evidence/qe-002-api-integration-report.json
