@@ -21,18 +21,37 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout exact commit under test
-        uses: actions/checkout@v4
+        id: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Verify exact tested SHA
+        id: verify_sha
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          echo "expected=${EXPECTED_SHA}"
+          echo "actual=${ACTUAL_SHA}"
+          if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+            echo "::error::Checked-out commit (${ACTUAL_SHA}) does not match expected SHA (${EXPECTED_SHA})"
+            exit 1
+          fi
+          echo "tested_sha=${ACTUAL_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
+          # Proposed CI baseline toolchain (owner confirmation of deployed Cloud Run runtime remains pending).
           node-version: 22
           cache: npm
 
       - name: Install locked dependencies
+        id: install
         run: npm ci
 
-      - name: Run dependency audit (production deps, read-only)
+      - name: Run dependency audit (production deps, read-only report-only)
         id: audit
         run: |
           mkdir -p docs/qe/evidence
@@ -41,7 +60,7 @@ jobs:
             const fs = require("node:fs");
             const data = JSON.parse(fs.readFileSync("docs/qe/evidence/qe-003-npm-audit.json", "utf8"));
             const v = data.metadata?.vulnerabilities || {};
-            console.log("Production audit counts:", JSON.stringify(v));
+            console.log("Production audit counts (report-only):", JSON.stringify(v));
           '
 
       - name: TypeScript validation
@@ -59,10 +78,15 @@ jobs:
       - name: Write structured quality gate summary
         if: always()
         env:
+          JOB_STATUS: ${{ job.status }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          VERIFY_SHA_OUTCOME: ${{ steps.verify_sha.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
           AUDIT_OUTCOME: ${{ steps.audit.outcome }}
           TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
           TESTS_OUTCOME: ${{ steps.tests.outcome }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TESTED_SHA: ${{ steps.verify_sha.outputs.tested_sha || '' }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
           PR_BASE_REF: ${{ github.event.pull_request.base.ref || '' }}
         run: |
@@ -80,14 +104,19 @@ jobs:
               repository: process.env.GITHUB_REPOSITORY,
               event: process.env.GITHUB_EVENT_NAME,
               ref: process.env.GITHUB_REF,
-              testedSha: process.env.GITHUB_SHA,
+              jobStatus: process.env.JOB_STATUS,
               prHeadSha: process.env.PR_HEAD_SHA || null,
+              githubEventSha: process.env.GITHUB_SHA,
+              testedSha: process.env.TESTED_SHA || null,
               prBaseRef: process.env.PR_BASE_REF || null,
               runId: process.env.GITHUB_RUN_ID,
               runUrl: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
               nodeVersion: process.version,
               steps: {
-                audit: process.env.AUDIT_OUTCOME,
+                checkout: process.env.CHECKOUT_OUTCOME,
+                verifySha: process.env.VERIFY_SHA_OUTCOME,
+                install: process.env.INSTALL_OUTCOME,
+                auditReportOnly: process.env.AUDIT_OUTCOME,
                 typecheck: process.env.TYPECHECK_OUTCOME,
                 tests: process.env.TESTS_OUTCOME,
                 build: process.env.BUILD_OUTCOME,
@@ -100,7 +129,7 @@ jobs:
 
       - name: Upload QE-003 quality gate evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: qe-003-quality-evidence
           retention-days: 30
