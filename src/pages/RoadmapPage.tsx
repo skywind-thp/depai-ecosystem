@@ -26,7 +26,8 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">\n      <DataNotice />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <DataNotice />
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2">
