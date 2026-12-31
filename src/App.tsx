@@ -6,6 +6,7 @@ import { ModalType, SuperAppDock } from './components/SuperAppDock';
 import { Lang, RoutePath } from './data/siteData';
 import { AboutPage } from './pages/AboutPage';
 import { BuilderPage } from './pages/BuilderPage';
+import { PublishedPage } from './pages/PublishedPage';
 import { AcademyPage } from './pages/AcademyPage';
 import { AdminGatePage, PartnerGatePage } from './pages/AuthGatePages';
 import { CorporatePage } from './pages/CorporatePage';
@@ -14,7 +15,7 @@ import { RobotOSPage } from './pages/RobotOSPage';
 import { TechPage } from './pages/TechPage';
 
 const ROUTES: readonly RoutePath[] = [
-  '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin', '/builder',
+  '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin', '/builder', '/page',
 ];
 
 function parseRoute(): RoutePath {
@@ -66,6 +67,7 @@ function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: L
     case '/partner': return <PartnerGatePage />;
     case '/admin': return <AdminGatePage />;
     case '/builder': return <BuilderPage />;
+    case '/page': return <PublishedPage />;
     case '/corporate':
     default: return <CorporatePage navigate={navigate} lang={lang} />;
   }
