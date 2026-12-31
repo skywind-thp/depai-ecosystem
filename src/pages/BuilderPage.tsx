@@ -5,10 +5,11 @@ import grapesjs from 'grapesjs';
 import '@puckeditor/core/puck.css';
 import 'grapesjs/dist/css/grapes.min.css';
 import { useAuth } from '../context/AuthContext';
-import { defaultPuckData, puckConfig, PuckPageData } from '../features/page-builder/puck/schema';
+import { defaultPuckData, puckConfig } from '../features/page-builder/puck/schema';
+import type { PuckPageData } from '../features/page-builder/puck/schema';
 import { PuckPageRenderer } from '../features/page-builder/puck/renderer';
 import { GrapesPageRenderer } from '../features/page-builder/grapesjs/renderer';
-import { GrapesProjectData } from '../features/page-builder/grapesjs/schema';
+import type { GrapesProjectData } from '../features/page-builder/grapesjs/schema';
 import { exportGrapesProject } from '../features/page-builder/grapesjs/storage';
 
 type BuilderMode = 'puck' | 'grapesjs';
