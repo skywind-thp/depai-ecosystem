@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { PuckPageRenderer } from '../features/page-builder/puck/renderer';
-import { PuckPageData } from '../features/page-builder/puck/schema';
+import type { PuckPageData } from '../features/page-builder/puck/schema';
 import { GrapesPageRenderer } from '../features/page-builder/grapesjs/renderer';
 
 type PublishedPageRecord = {
