@@ -15,6 +15,60 @@ export const defaultPuckData: PuckPageData = {
 
 export const puckConfig = {
   components: {
+    TechnologyHeader: {
+      label: 'Technology · Header',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/tech" section="header" />,
+    },
+    ArchitectureSelector: {
+      label: 'Technology · Architecture selector',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/tech" section="architecture" />,
+    },
+    PurgeSimulator: {
+      label: 'Technology · Purge simulator',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/tech" section="simulator" />,
+    },
+    MathematicalModels: {
+      label: 'Technology · Mathematical models',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/tech" section="math" />,
+    },
+    ArchitectureComparison: {
+      label: 'Technology · Architecture comparison',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/tech" section="comparison" />,
+    },
+    CodeExplorer: {
+      label: 'Technology · Code explorer',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/tech" section="code" />,
+    },
+    RoadmapHeader: {
+      label: 'Roadmap · Header and navigation',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/roadmap" section="header" />,
+    },
+    RoadmapProgress: {
+      label: 'Roadmap · Progress overview',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/roadmap" section="progress" />,
+    },
+    RoadmapWorkspace: {
+      label: 'Roadmap · Interactive workspace',
+      defaultProps: {},
+      fields: {},
+      render: () => <CoreRouteSlot route="/roadmap" section="workspace" />,
+    },
     CorporateHero: {
       label: 'Corporate · Hero',
       defaultProps: {},
