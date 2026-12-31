@@ -51,5 +51,6 @@ Các màn hình RobotOS, mô phỏng ZKP, telemetry, wallet, sandbox và các s�
 
 - Firestore Security Rules là lớp bảo vệ dữ liệu; không coi việc ẩn một route trên frontend là phân quyền.
 - Quyền quản trị phải được xác thực và kiểm tra phía server bằng IAM hoặc Firebase custom claims.
-- Rate limiter trong process chỉ giảm lạm dụng ở từng instance; triển khai nhiều instance cần bổ sung rate limiting phân tán tại gateway/load balancer.
+- API rate limiting dùng bộ đếm Firestore transaction chung giữa các instance; cần bật Firestore TTL cho trường `expiresAt` trong collection `_api_rate_limits` để tự dọn dữ liệu hết hạn.
+- Nếu Firestore không sẵn sàng, các API có rate limit sẽ fail closed với HTTP 503 thay vì bỏ qua lớp bảo vệ.
 - Không đưa thông tin định danh nội bộ, số liệu vận hành chưa xác minh hoặc cấu hình nhạy cảm vào health endpoint công khai.
