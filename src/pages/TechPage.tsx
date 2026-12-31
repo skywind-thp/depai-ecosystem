@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DataNotice } from '../components/DataNotice';
 import { Check, Copy, Cpu, Play, RotateCcw, ShieldAlert } from 'lucide-react';
 import { CODE_SNIPPETS, TECH_LAYERS } from '../data/siteData';
 
@@ -72,11 +73,11 @@ export const TechPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-16">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">\n      <DataNotice />
       {/* Header */}
       <section className="space-y-5">
         <div className="inline-block px-3.5 py-1.5 rounded-full bg-purple-500/15 border border-purple-400/35 font-mono text-[11px] text-purple-300">
-          WHITEPAPER KỸ THUẬT 2026 · HỆ THỐNG DEPAI LAYER 1 - 4 · PHIÊN BẢN 2.4-STABLE
+          KIẾN TRÚC THAM CHIẾU · BẢN THẢO KỸ THUẬT · CHƯA KIỂM ĐỊNH
         </div>
         <h1 className="font-display text-3xl sm:text-5xl font-bold text-white">
           Kiến Trúc Hạ Tầng &amp; Mô Hình Toán Học DePAI

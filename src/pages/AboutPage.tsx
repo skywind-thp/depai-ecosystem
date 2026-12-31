@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DataNotice } from '../components/DataNotice';
 import { CheckCircle2, Mail, MapPin, Send, ShieldCheck, User } from 'lucide-react';
 import { RoutePath } from '../data/siteData';
 import { useAuth } from '../context/AuthContext';
@@ -54,7 +55,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-14">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">\n      <DataNotice />
       {/* Hero */}
       <section className="grid lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
@@ -64,7 +65,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
           </h1>
           <div className="grid grid-cols-3 gap-3 pt-2">
             {[
-              { v: '8,200+', l: 'Nodes Biên' },
+              { v: 'Đang phát triển', l: 'Mạng lưới Node' },
               { v: '< 18 µs', l: 'RT Interrupt' },
               { v: 'Purge 92%', l: 'Zero-Retention' },
             ].map((s, i) => (
@@ -94,7 +95,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
           <div className="flex items-center justify-between">
             <span className="font-display font-bold text-white">2 Trung Tâm R&amp;D Trọng Điểm</span>
             <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
-              SLA 99.98% • Active-Active
+              SLA: chưa công bố · chờ dữ liệu kiểm chứng
             </span>
           </div>
           <div className="space-y-3 text-sm">
@@ -102,7 +103,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
               <div className="font-semibold text-cyan-300 flex items-center gap-1.5">
                 <MapPin className="w-4 h-4" /> Hòa Lạc R&amp;D Hub (Hà Nội)
               </div>
-              <p className="text-xs text-slate-400 mt-1">Khu CNC Hòa Lạc · 4,100 Edge Nodes · L1 &amp; ZKP Core</p>
+              <p className="text-xs text-slate-400 mt-1">Khu CNC Hòa Lạc · Node lab (mô phỏng) · L1 &amp; ZKP Core</p>
             </div>
             <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/10">
               <div className="font-semibold text-emerald-300 flex items-center gap-1.5">

@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "start": "node server.js",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

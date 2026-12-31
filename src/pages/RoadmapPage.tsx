@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DataNotice } from '../components/DataNotice';
 import { CheckCircle2, ChevronDown, Clock, Download, Layers, Sliders } from 'lucide-react';
 import { ROADMAP_PHASES, RoutePath } from '../data/siteData';
 
@@ -25,11 +26,11 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">\n      <DataNotice />
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2">
-          <div className="font-mono text-xs text-cyan-400 tracking-widest">5 HORIZONS · 2024 – 2030+</div>
+          <div className="font-mono text-xs text-cyan-400 tracking-widest">ROADMAP ĐỊNH HƯỚNG · DỰ KIẾN</div>
           <h1 className="font-display text-3xl sm:text-5xl font-bold text-white">
             Lộ Trình Phát Triển Kỹ Thuật &amp; Sản Phẩm
           </h1>

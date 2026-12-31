@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DataNotice } from '../components/DataNotice';
 import {
   ArrowRight,
   Box,
@@ -43,7 +44,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
       <div className="pointer-events-none fixed inset-0 cyber-grid opacity-55" />
       <div className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-cyan-500/10 blur-[120px] rounded-full" />
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-12 pb-20 space-y-24">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10">\n        <DataNotice />
         {/* 1. HERO SECTION */}
         <section className="grid lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
@@ -112,7 +113,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
                 <span className="absolute top-20 left-4 w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_10px_#f59e0b]" />
               </div>
               <div className="absolute top-4 left-4 font-mono text-[10px] text-cyan-300/80">
-                SYNC: 8,492 NODES
+                DEMO DATA · NODE COUNT
               </div>
               <div className="absolute bottom-4 right-4 font-mono text-[10px] text-emerald-300">
                 RT-PREEMPT &lt; 18µs
@@ -124,9 +125,9 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
         {/* 4-COLUMN KPI STRIP */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { value: '8,200+ Node Biên', label: 'CỤM VẬN HÀNH (60 ĐỐI TÁC)', color: 'text-white' },
+            { value: 'Demo', label: 'QUY MÔ MẠNG LƯỚI (MINH HỌA)', color: 'text-white' },
             { value: '$2.42M+', label: 'DOANH THU MẠNG LƯỚI', color: 'text-emerald-400' },
-            { value: '99.98%', label: 'TỶ LỆ SLA UPTIME', color: 'text-amber-400' },
+            { value: 'N/A', label: 'SLA CHƯA KẾT NỐI TELEMETRY', color: 'text-amber-400' },
             { value: '< 15ms', label: 'ĐỘ TRỄ ĐIỀU KHIỂN M2M', color: 'text-cyan-400' },
           ].map((kpi, i) => (
             <div key={i} className="cyber-card rounded-2xl p-5 hover:border-cyan-400/35 transition">
@@ -155,21 +156,21 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
               {
                 tag: 'CÔNG NGHỆ 01',
                 title: 'Bảo Mật ZKP Purge-by-Default',
-                badge: 'Chuẩn EAL5+ Hardware Secure Enclave',
+                badge: 'Mục tiêu kiến trúc · cần đánh giá độc lập',
                 desc: 'Xác minh hành động vật lý bằng Groth16 (128 Bytes) và ghi đè 0x00 vùng nhớ SRAM khả biến tức thì, đảm bảo 0.00 Bytes dữ liệu thô rò rỉ.',
                 icon: <ShieldCheck className="w-6 h-6 text-purple-400" />,
               },
               {
                 tag: 'CÔNG NGHỆ 02',
                 title: 'DePAI Substrate L1 & Machine DID',
-                badge: 'Xử lý 10,000+ giao dịch máy/giây',
+                badge: 'Mục tiêu hiệu năng · chưa benchmark',
                 desc: 'Định danh máy móc chuẩn W3C Machine DID trên mạng peaq L1, hỗ trợ thanh toán vi mô M2M tự động qua LayerZero V2 và Base L2 Escrow.',
                 icon: <Sparkles className="w-6 h-6 text-cyan-400" />,
               },
               {
                 tag: 'CÔNG NGHỆ 03',
                 title: 'Bus Công Nghiệp CAN-FD & RTOS',
-                badge: 'Zero-Malloc / O(1) Real-Time Guarantee',
+                badge: 'Thiết kế mục tiêu · cần kiểm thử hệ thống',
                 desc: 'Nhân Linux RT-PREEMPT xác định với Jitter dưới 5.2 µs, truyền thông CAN-FD 5Mbps và điều khiển servo độ chính xác cao.',
                 icon: <Zap className="w-6 h-6 text-amber-400" />,
               },

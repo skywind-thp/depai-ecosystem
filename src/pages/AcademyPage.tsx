@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DataNotice } from '../components/DataNotice';
 import {
   Award,
   BookOpen,
@@ -107,12 +108,12 @@ export const AcademyPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">\n      <DataNotice compact />
       {/* Academy Header */}
       <div className="cyber-card-glow rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="font-mono text-xs text-cyan-400 tracking-widest">
-            DEPAI MASTER ACADEMY · 108 BÀI THỰC CHIẾN · 11 VIRTUAL LABS
+            DEPAI MASTER ACADEMY · CHƯƠNG TRÌNH DEMO
           </div>
           <h1 className="font-display text-2xl sm:text-4xl font-bold text-white mt-1">
             Học Viện Kỹ Sư Trí Tuệ Vật Lý &amp; Robotics
