@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Footer } from '../components/Footer';
 import { GlobalModals } from '../components/GlobalModals';
 import { Navbar } from '../components/Navbar';
@@ -25,6 +25,19 @@ export const ApplicationShell: React.FC<ApplicationShellProps> = ({
   children,
 }) => {
   const [modal, setModal] = useState<'none' | 'command'>('none');
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setModal((current) => (current === 'command' ? 'none' : 'command'));
+      } else if (event.key === 'Escape') {
+        setModal('none');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="app-frame">
