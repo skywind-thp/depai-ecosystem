@@ -131,7 +131,7 @@ export const BuilderPage: React.FC = () => {
       const result = await request(`/api/page-builder/pages/${slug}/${publish ? 'publish' : 'save'}`, {
         method: 'POST', body: JSON.stringify(payload),
       });
-      setNotice(publish ? `Đã publish phiên bản ${result.version}.` : `Đã lưu bản nháp phiên bản ${result.version}.`);
+      setNotice(publish ? `Đã publish phiên bản ${result.version}. Trang công khai: #/page?slug=${slug}` : `Đã lưu bản nháp phiên bản ${result.version}.`);
       await loadPages();
       await loadVersions(slug);
     } catch (error) {
