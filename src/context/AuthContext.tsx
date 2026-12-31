@@ -163,34 +163,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!activeUser) return;
     }
 
-    const path = `users/${activeUser.uid}`;
-    const userRef = doc(db, 'users', activeUser.uid);
     try {
-      const snap = await getDoc(userRef);
-      const prev: Partial<UserProfile> = snap.exists() ? (snap.data() as UserProfile) : {};
-      const prevLabs = Array.isArray(prev.completedLabs) ? prev.completedLabs : [];
-      const nextLabs =
-        patch.completedLab && !prevLabs.includes(patch.completedLab)
-          ? [...prevLabs, patch.completedLab].slice(0, 50)
-          : prevLabs;
-
-      const nextDoc: UserProfile = {
-        uid: activeUser.uid,
-        email: activeUser.email || prev.email || '',
-        displayName: activeUser.displayName || prev.displayName || 'DePAI Learner',
-        photoURL: activeUser.photoURL || prev.photoURL || '',
-        xp: Math.min(1000000, Math.max(0, (Number(prev.xp) || 0) + (patch.xpDelta || 0))),
-        quizScore: Math.min(
-          1000,
-          Math.max(Number(prev.quizScore) || 0, patch.quizScore ?? (Number(prev.quizScore) || 0))
-        ),
-        completedLabs: nextLabs,
-        updatedAt: new Date().toISOString(),
-      };
-
-      await setDoc(userRef, nextDoc);
+      const idToken = await activeUser.getIdToken();
+      const res = await fetch('/api/progress', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `Failed to save progress (${res.status})`);
+      }
+      const data = await res.json();
+      if (data?.profile) {
+        setProfile(data.profile as UserProfile);
+      }
     } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, path);
+      handleFirestoreError(err, OperationType.WRITE, `users/${activeUser.uid}`);
     }
   };
 

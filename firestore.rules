@@ -66,7 +66,7 @@ service cloud.firestore {
 
     // Check if the authenticated user owns the existing document via ownerId.
     function isDocOwnerByOwnerId() {
-      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      return isAuthenticated() && resource.data.get('ownerId', '') == request.auth.uid;
     }
 
     // Validate a non-empty string within [minLen, maxLen].
@@ -104,10 +104,10 @@ service cloud.firestore {
             data[field].matches("^http://.*")));
     }
 
-    // Validate ISO 8601 date string format (format check only).
+    // Validate strict ISO 8601 date-time string format (format check only).
     function isValidDateString(dateStr) {
       return isValidString(dateStr, 1, 40) &&
-        dateStr.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*Z?$");
+        dateStr.matches("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$");
     }
 
     // Validate a list with a maximum item count.
@@ -217,14 +217,21 @@ service cloud.firestore {
     // ===============================================================
 
     // Per-user Academy profile and XP progress (owner-only read/write; contains PII).
+    // Scoring fields (xp, quizScore, completedLabs) are server-managed via Admin SDK (POST /api/progress).
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        request.resource.data.uid == userId;
+        request.resource.data.uid == userId &&
+        request.resource.data.xp == 0 &&
+        request.resource.data.quizScore == 0 &&
+        (!('completedLabs' in request.resource.data) || request.resource.data.completedLabs.size() == 0);
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        request.resource.data.uid == resource.data.uid;
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.xp == resource.data.xp &&
+        request.resource.data.quizScore == resource.data.quizScore &&
+        request.resource.data.get('completedLabs', []) == resource.data.get('completedLabs', []);
       allow delete: if isOwner(userId);
     }
 
@@ -240,13 +247,17 @@ service cloud.firestore {
     }
 
     // Partner node verification requests.
-    // Client updates/deletes are denied; Admin SDK handles approval workflow.
+    // Requires verified email; client updates/deletes are denied; Admin SDK handles approval workflow.
     match /partner_requests/{requestId} {
       allow read: if isDocOwnerByOwnerId();
       allow create: if isAuthenticated() &&
+        request.auth.token.email_verified == true &&
         isValidPartnerRequest(request.resource.data) &&
         request.resource.data.ownerId == request.auth.uid &&
-        request.resource.data.status == 'PENDING';
+        request.resource.data.status == 'PENDING' &&
+        (!('email' in request.resource.data) ||
+          request.resource.data.email == "" ||
+          request.resource.data.email == request.auth.token.email);
       allow update, delete: if false;
     }
 

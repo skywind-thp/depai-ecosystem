@@ -1,9 +1,13 @@
+import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import admin from 'firebase-admin';
+import { initializeApp, getApps, getApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -28,11 +32,11 @@ let adminAuth = null;
 
 if (firebaseConfig?.projectId && firebaseConfig?.firestoreDatabaseId) {
   try {
-    const firebaseApp = admin.apps.length
-      ? admin.app()
-      : admin.initializeApp({ projectId: firebaseConfig.projectId });
+    const firebaseApp = getApps().length
+      ? getApp()
+      : initializeApp({ projectId: firebaseConfig.projectId });
     adminDb = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
-    adminAuth = admin.auth(firebaseApp);
+    adminAuth = getAuth(firebaseApp);
     console.log(
       `Firebase Admin initialized (project=${firebaseConfig.projectId}, db=${firebaseConfig.firestoreDatabaseId})`
     );
@@ -92,12 +96,12 @@ app.post('/api/contact', async (req, res) => {
   const cleanTopic = String(topic || 'General').trim().slice(0, 120);
   const cleanMessage = String(message).trim().slice(0, 2000);
 
-  if (!cleanName || !cleanEmail.includes('@') || !cleanMessage) {
+  if (!cleanName || !EMAIL_REGEX.test(cleanEmail) || !cleanMessage) {
     return res.status(400).json({ error: 'Invalid input fields' });
   }
 
   const decoded = await getVerifiedUser(req);
-  const ticketId = `DEPAI-${Date.now().toString(36).toUpperCase()}`;
+  const ticketId = `DEPAI-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
   const receivedAt = new Date().toISOString();
 
   const record = {
@@ -131,10 +135,91 @@ app.post('/api/contact', async (req, res) => {
   });
 });
 
+app.post('/api/progress', async (req, res) => {
+  const decoded = await getVerifiedUser(req);
+  if (!decoded) {
+    return res.status(401).json({ error: 'Unauthorized: valid Firebase ID token required' });
+  }
+  if (!adminDb) {
+    return res.status(503).json({ error: 'Firestore Admin not configured' });
+  }
+
+  const { xpDelta, quizScore, completedLab } = req.body || {};
+
+  let safeXpDelta = 0;
+  if (xpDelta !== undefined) {
+    if (typeof xpDelta !== 'number' || !Number.isInteger(xpDelta) || xpDelta < 0 || xpDelta > 50) {
+      return res.status(400).json({ error: 'xpDelta must be an integer between 0 and 50' });
+    }
+    safeXpDelta = xpDelta;
+  }
+
+  let safeQuizScore = undefined;
+  if (quizScore !== undefined) {
+    if (typeof quizScore !== 'number' || !Number.isInteger(quizScore) || quizScore < 0 || quizScore > 1000) {
+      return res.status(400).json({ error: 'quizScore must be an integer between 0 and 1000' });
+    }
+    safeQuizScore = quizScore;
+  }
+
+  let safeLab = undefined;
+  if (completedLab !== undefined && completedLab !== null && completedLab !== '') {
+    if (typeof completedLab !== 'string') {
+      return res.status(400).json({ error: 'completedLab must be a string' });
+    }
+    const trimmed = completedLab.trim();
+    if (trimmed.length > 120) {
+      return res.status(400).json({ error: 'completedLab exceeds max length (120)' });
+    }
+    safeLab = trimmed || undefined;
+  }
+
+  const userRef = adminDb.collection('users').doc(decoded.uid);
+  try {
+    const updatedProfile = await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const prev = snap.exists ? snap.data() : {};
+      const prevLabs = Array.isArray(prev.completedLabs) ? prev.completedLabs : [];
+      const nextLabs =
+        safeLab && !prevLabs.includes(safeLab) && prevLabs.length < 50
+          ? [...prevLabs, safeLab]
+          : prevLabs.slice(0, 50);
+
+      const prevXp = Number.isInteger(prev.xp) ? prev.xp : 0;
+      const prevQuiz = Number.isInteger(prev.quizScore) ? prev.quizScore : 0;
+
+      const nextDoc = {
+        uid: decoded.uid,
+        email: String(decoded.email || prev.email || '').slice(0, 200),
+        displayName: String(decoded.name || prev.displayName || 'DePAI Learner').slice(0, 120),
+        photoURL: String(decoded.picture || prev.photoURL || '').slice(0, 500),
+        xp: Math.min(1000000, Math.max(0, prevXp + safeXpDelta)),
+        quizScore: Math.min(
+          1000,
+          safeQuizScore !== undefined ? Math.max(prevQuiz, safeQuizScore) : prevQuiz
+        ),
+        completedLabs: nextLabs,
+        updatedAt: new Date().toISOString(),
+      };
+
+      tx.set(userRef, nextDoc);
+      return nextDoc;
+    });
+
+    return res.json({ ok: true, profile: updatedProfile });
+  } catch (err) {
+    console.error('Firestore transaction failed for /api/progress:', err.message);
+    return res.status(500).json({ error: 'Failed to update progress' });
+  }
+});
+
 app.post('/api/partner-requests', async (req, res) => {
   const decoded = await getVerifiedUser(req);
   if (!decoded) {
     return res.status(401).json({ error: 'Unauthorized: valid Firebase ID token required' });
+  }
+  if (!decoded.email_verified) {
+    return res.status(403).json({ error: 'Email verification required for partner requests' });
   }
 
   const { nodeId, organization } = req.body || {};
