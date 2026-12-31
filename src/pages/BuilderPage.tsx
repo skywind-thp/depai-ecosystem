@@ -175,10 +175,10 @@ export const BuilderPage: React.FC = () => {
     }
   }, []);
 
-  const savePuckDraft = useCallback((data: typeof defaultPuckData) => {
+  const savePuckDraft = useCallback((data: unknown) => {
     try {
       window.localStorage.setItem(PUCK_STORAGE_KEY, JSON.stringify(data));
-      setPuckData(data);
+      setPuckData(data as typeof defaultPuckData);
       setNotice('Đã lưu bản nháp Puck trên trình duyệt này.');
     } catch {
       setNotice('Không thể lưu bản nháp Puck trên trình duyệt này.');
