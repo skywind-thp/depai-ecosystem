@@ -117,7 +117,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
 
       {/* 4 Interactive Tabs */}
       <section className="space-y-6">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Thông tin về doanh nghiệp">
           {[
             { id: 'vision', label: '1. Tầm Nhìn & Sứ Mệnh' },
             { id: 'founders', label: '2. Ban Sáng Lập & Đội Ngũ Kỹ Sư' },
@@ -126,7 +126,13 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
           ].map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id as typeof tab)}
+              id={`about-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls="about-tab-panel"
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => setTab(t.id as typeof tab)
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
                 tab === t.id
                   ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40'
@@ -138,7 +144,13 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
           ))}
         </div>
 
-        <div className="cyber-card rounded-2xl p-6 sm:p-8">
+        <div
+          id="about-tab-panel"
+          role="tabpanel"
+          aria-labelledby={`about-tab-${tab}`}
+          tabIndex={0}
+          className="cyber-card rounded-2xl p-6 sm:p-8"
+        >
           {tab === 'vision' && (
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-2">
@@ -243,8 +255,11 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
               )}
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-mono text-xs text-slate-400 mb-1.5">Họ Và Tên *</label>
+                  <label htmlFor="contact-name" className="block font-mono text-xs text-slate-400 mb-1.5">Họ Và Tên *</label>
                   <input
+                    id="contact-name"
+                    name="name"
+                    autoComplete="name"
                     required
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -252,8 +267,11 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-xs text-slate-400 mb-1.5">Email Liên Hệ *</label>
+                  <label htmlFor="contact-email" className="block font-mono text-xs text-slate-400 mb-1.5">Email Liên Hệ *</label>
                   <input
+                    id="contact-email"
+                    name="email"
+                    autoComplete="email"
                     required
                     type="email"
                     value={form.email}
@@ -264,16 +282,21 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-mono text-xs text-slate-400 mb-1.5">Số Điện Thoại / Telegram</label>
+                  <label htmlFor="contact-phone" className="block font-mono text-xs text-slate-400 mb-1.5">Số Điện Thoại / Telegram</label>
                   <input
+                    id="contact-phone"
+                    name="phone"
+                    autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-xs text-slate-400 mb-1.5">Nhu Cầu Hợp Tác *</label>
+                  <label htmlFor="contact-topic" className="block font-mono text-xs text-slate-400 mb-1.5">Nhu Cầu Hợp Tác *</label>
                   <select
+                    id="contact-topic"
+                    name="topic"
                     value={form.topic}
                     onChange={(e) => setForm({ ...form, topic: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#071122] border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
@@ -287,8 +310,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
                 </div>
               </div>
               <div>
-                <label className="block font-mono text-xs text-slate-400 mb-1.5">Nội Dung Chi Tiết *</label>
+                <label htmlFor="contact-message" className="block font-mono text-xs text-slate-400 mb-1.5">Nội Dung Chi Tiết *</label>
                 <textarea
+                  id="contact-message"
+                  name="message"
                   required
                   rows={4}
                   value={form.message}
