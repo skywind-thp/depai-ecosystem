@@ -206,7 +206,7 @@ const PAGE_BUILDER_TAGS = [
   'img','picture','source','video','br','hr'
 ];
 const PAGE_BUILDER_ATTRIBUTES = {
-  '*': ['class','id','title','role','aria-label','data-section'],
+  '*': ['class','id','title','role','aria-label','data-section','style'],
   a: ['href','target','rel'],
   img: ['src','alt','width','height','loading'],
   source: ['src','type','media'],
@@ -489,6 +489,25 @@ app.post('/api/page-builder/pages/:slug/restore/:version', rateLimit({ max: 15 }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to restore version.';
     return res.status(message.includes('not found') ? 404 : 400).json({ error: message });
+  }
+});
+
+
+app.get('/api/public/pages/:slug', rateLimit({ max: 60 }), async (req, res) => {
+  const slug = cleanString(req.params.slug, 80).toLowerCase();
+  if (!PAGE_BUILDER_SLUG.test(slug)) return res.status(400).json({ error: 'Invalid page slug.' });
+  if (!adminDb) return res.status(503).json({ error: 'Page service is unavailable.' });
+  try {
+    const snapshot = await pageCollection().doc(slug).get();
+    if (!snapshot.exists || snapshot.data()?.status !== 'published' || !snapshot.data()?.published) {
+      return res.status(404).json({ error: 'Published page not found.' });
+    }
+    const page = snapshot.data();
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    return res.json({ page: { slug, title: page.title, engine: page.engine, content: page.published, publishedAt: page.publishedAt, version: page.version } });
+  } catch (error) {
+    console.error('Published page read failed:', error instanceof Error ? error.message : String(error));
+    return res.status(500).json({ error: 'Unable to load published page.' });
   }
 });
 
