@@ -16,7 +16,7 @@ export const CoreRouteSlot: React.FC<{
 }> = ({ route, section }) => {
   const { navigate, lang } = useCoreRoute();
   switch (route) {
-    case '/corporate': return <CorporatePage navigate={navigate} lang={lang} section={section} />;
+    case '/corporate': return <CorporatePage navigate={navigate} lang={lang} section={section as CorporateSection | undefined} />;
     case '/tech': return <TechPage section={section as TechSection | undefined} />;
     case '/roadmap': return <RoadmapPage navigate={navigate} section={section as RoadmapSection | undefined} />;
     case '/about': return <AboutPage navigate={navigate} />;
