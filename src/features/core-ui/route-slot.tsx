@@ -1,12 +1,12 @@
 import React from 'react';
 import type { RoutePath } from '../../data/siteData';
 import { useCoreRoute } from './route-context';
-import { CorporatePage, type CorporateSection } from '../../pages/CorporatePage';
-import { TechPage, type TechSection } from '../../pages/TechPage';
-import { RoadmapPage, type RoadmapSection } from '../../pages/RoadmapPage';
+import { CorporatePage, type CorporateSection } from '../corporate';
+import { TechPage, type TechSection } from '../technology';
+import { RoadmapPage, type RoadmapSection } from '../roadmap';
 import { AboutPage } from '../../pages/AboutPage';
 import { RobotOSPage } from '../../pages/RobotOSPage';
-import { AcademyPage } from '../../pages/AcademyPage';
+import { AcademyPage } from '../academy';
 
 export type CoreContentRoute = Extract<RoutePath, '/corporate' | '/tech' | '/roadmap' | '/about' | '/os' | '/academy'>;
 

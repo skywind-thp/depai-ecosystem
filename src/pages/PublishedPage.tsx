@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { PuckPageRenderer } from '../features/page-builder/puck/renderer';
-import type { PuckPageData } from '../features/page-builder/puck/schema';
-import { GrapesPageRenderer } from '../features/page-builder/grapesjs/renderer';
+import { PuckPageRenderer } from '../features/page-builder/puck';
+import type { PuckPageData } from '../features/page-builder/puck';
+import { GrapesPageRenderer } from '../features/page-builder/grapesjs';
+import { getHashQueryParam, isValidSlug } from '../shared/utils/slug';
 
 type PublishedPageRecord = {
   slug: string;
@@ -15,11 +16,11 @@ type PublishedPageRecord = {
 export const PublishedPage: React.FC = () => {
   const [page, setPage] = useState<PublishedPageRecord | null>(null);
   const [error, setError] = useState('');
-  const slug = new URLSearchParams(window.location.hash.split('?')[1] || '').get('slug') || '';
+  const slug = getHashQueryParam(window.location.hash, 'slug');
 
   useEffect(() => {
     let active = true;
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    if (!isValidSlug(slug)) {
       setError('Đường dẫn trang không hợp lệ.');
       return () => { active = false; };
     }

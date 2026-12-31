@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowUp, ExternalLink, Hexagon, Mail } from 'lucide-react';
-import { Lang, RoutePath } from '../data/siteData';
+import type { Lang, RoutePath } from '../shared/types/ui';
+import { FOOTER_ROUTES } from '../app/routes';
 
 interface FooterProps {
   navigate: (to: RoutePath) => void;
@@ -8,14 +9,10 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ navigate, lang }) => {
-  const links: { label: string; path: RoutePath }[] = [
-    { label: lang === 'VI' ? 'Tổng quan' : 'Overview', path: '/corporate' },
-    { label: lang === 'VI' ? 'Công nghệ' : 'Technology', path: '/tech' },
-    { label: lang === 'VI' ? 'RobotOS' : 'RobotOS', path: '/os' },
-    { label: lang === 'VI' ? 'Học viện' : 'Academy', path: '/academy' },
-    { label: lang === 'VI' ? 'Đối tác' : 'Partners', path: '/partner' },
-    { label: lang === 'VI' ? 'Giới thiệu' : 'About', path: '/about' },
-  ];
+  const links: { label: string; path: RoutePath }[] = FOOTER_ROUTES.map((item) => ({
+    label: item.label[lang],
+    path: item.path,
+  }));
 
   return (
     <footer className="site-footer">

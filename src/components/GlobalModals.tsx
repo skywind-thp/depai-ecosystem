@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Command, Search, X } from 'lucide-react';
-import { RoutePath } from '../data/siteData';
-import { ModalType } from './SuperAppDock';
+import type { ModalType, RoutePath } from '../shared/types/ui';
+import { COMMAND_ROUTES } from '../app/routes';
 
 interface GlobalModalsProps {
   modal: ModalType;
@@ -9,16 +9,25 @@ interface GlobalModalsProps {
   navigate: (to: RoutePath) => void;
 }
 
-const COMMANDS: { label: string; description: string; path: RoutePath }[] = [
-  { label: 'Tổng quan doanh nghiệp', description: 'DePAI Ecosystem', path: '/corporate' },
-  { label: 'Kiến trúc công nghệ', description: 'Các lớp công nghệ và mô phỏng', path: '/tech' },
-  { label: 'RobotOS', description: 'Không gian mô phỏng cục bộ', path: '/os' },
-  { label: 'Học viện DePAI', description: 'Chương trình học và bài kiểm tra', path: '/academy' },
-  { label: 'Lộ trình phát triển', description: 'Các giai đoạn và mục tiêu', path: '/roadmap' },
-  { label: 'Thông tin và liên hệ', description: 'Về ThienPhong Tech', path: '/about' },
-  { label: 'Cổng đối tác', description: 'Gửi yêu cầu đăng ký Node', path: '/partner' },
-  { label: 'Cổng quản trị', description: 'Khu vực xác thực quản trị', path: '/admin' },
-];
+const COMMANDS: { label: string; description: string; path: RoutePath }[] = COMMAND_ROUTES.map((route) => ({
+  label: route.path === '/corporate'
+    ? 'Tổng quan doanh nghiệp'
+    : route.path === '/tech'
+      ? 'Kiến trúc công nghệ'
+      : route.path === '/academy'
+        ? 'Học viện DePAI'
+        : route.path === '/roadmap'
+          ? 'Lộ trình phát triển'
+          : route.path === '/about'
+            ? 'Thông tin và liên hệ'
+            : route.path === '/partner'
+              ? 'Cổng đối tác'
+              : route.path === '/admin'
+                ? 'Cổng quản trị'
+                : route.label.VI,
+  description: route.description,
+  path: route.path,
+}));
 
 export const GlobalModals: React.FC<GlobalModalsProps> = ({ modal, close, navigate }) => {
   const [query, setQuery] = useState('');

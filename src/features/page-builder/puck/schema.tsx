@@ -2,7 +2,8 @@ import React from 'react';
 import { CorePageHeading, CoreResponsiveGrid, CoreSection, CoreSurface } from '../../core-ui';
 import { CoreRouteSlot, type CoreContentRoute } from '../../core-ui/route-slot';
 
-export type PuckPageData = { content: Array<{ type: string; props: Record<string, unknown> }>; root: { props: Record<string, unknown> }; [key: string]: unknown };
+import type { PuckPageData } from '../../../shared/types/page-data';
+export type { PuckPageData };
 
 export const defaultPuckData: PuckPageData = {
   content: [

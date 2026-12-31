@@ -25,7 +25,7 @@ export const CORE_PAGE_TEMPLATES: readonly CorePageTemplate[] = [
 export const getCoreTemplate = (route: RoutePath): CorePageTemplate | undefined =>
   CORE_PAGE_TEMPLATES.find((template) => template.route === route);
 
-import type { PuckPageData } from '../page-builder/puck/schema';
+import type { PuckPageData } from '../../shared/types/page-data';
 import type { CoreContentRoute } from './route-slot';
 
 const routeTitles: Record<CoreContentRoute, { eyebrow: string; title: string; description: string }> = {
