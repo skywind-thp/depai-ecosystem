@@ -227,12 +227,28 @@ export const AdminGatePage: React.FC = () => {
             {adminStatus === 'denied' && <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-xs text-rose-200">Tài khoản chưa được cấp quyền quản trị (Firebase custom claim admin=true).</div>}
             {adminStatus === 'error' && <div role="alert" className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200">Không thể xác minh quyền quản trị. Vui lòng thử lại.</div>}
             {adminStatus === 'allowed' && (
-              <div className="space-y-3">
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">Đã xác minh quyền quản trị phía máy chủ.</div>
-                <a href="#/builder" className="button-primary w-full">Mở Visual Page Builder</a>
-              </div>
+              <section aria-labelledby="admin-workspace-title" className="space-y-4">
+                <div className="rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-200" role="status">Đã xác minh quyền quản trị phía máy chủ.</div>
+                <div>
+                  <p className="font-mono text-[10px] tracking-[.14em] text-amber-300">ADMIN WORKSPACE</p>
+                  <h2 id="admin-workspace-title" className="mt-1 text-lg font-semibold text-white">Khu vực quản trị</h2>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">Truy cập công cụ quản lý nội dung. Quyền truy cập dữ liệu và thao tác vẫn được kiểm tra tại API.</p>
+                </div>
+                <a href="#/builder" className="button-primary w-full">Mở Visual Page Builder <span aria-hidden="true">→</span></a>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
+                    <p className="text-xs font-semibold text-slate-200">Puck</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-400">Thiết kế trang React theo component và design system.</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/[.03] p-3">
+                    <p className="text-xs font-semibold text-slate-200">GrapesJS</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-400">Thiết kế landing page và campaign HTML/CSS độc lập.</p>
+                  </div>
+                </div>
+              </section>
             )}
             <button
+              type="button"
               onClick={logout}
               className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-medium transition cursor-pointer"
             >
@@ -242,6 +258,7 @@ export const AdminGatePage: React.FC = () => {
         ) : (
           <div className="space-y-3 text-center">
             <button
+              type="button"
               onClick={signInWithGoogle}
               className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold text-sm hover:brightness-110 transition cursor-pointer"
             >
