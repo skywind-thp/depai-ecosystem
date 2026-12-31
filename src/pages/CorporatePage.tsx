@@ -310,22 +310,27 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
 
           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <label htmlFor="corporate-faq-search" className="sr-only">Tìm kiếm câu hỏi thường gặp</label>
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
+                id="corporate-faq-search"
+                type="search"
                 value={faqQuery}
                 onChange={(e) => setFaqQuery(e.target.value)}
                 placeholder="Tìm kiếm câu hỏi (ZKP, RobotOS, 8,200 Nodes, Peaq, Doanh thu M2M)..."
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60"
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2" role="group" aria-label="Điều khiển danh sách câu hỏi">
               <button
-                onClick={() => setOpenIds(CORPORATE_FAQS.map((f) => f.id))}
+                type="button"
+                onClick={() => setOpenIds(filteredFaqs.map((f) => f.id))}
                 className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-slate-300 hover:text-white cursor-pointer"
               >
                 Mở Tất Cả
               </button>
               <button
+                type="button"
                 onClick={() => setOpenIds([])}
                 className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-mono text-slate-300 hover:text-white cursor-pointer"
               >
@@ -334,10 +339,12 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc câu hỏi theo danh mục">
             {categories.map((cat) => (
               <button
                 key={cat}
+                type="button"
+                aria-pressed={faqCategory === cat}
                 onClick={() => setFaqCategory(cat)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
                   faqCategory === cat
@@ -350,12 +357,21 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
             ))}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-3" aria-live="polite">
+            {filteredFaqs.length === 0 && (
+              <p role="status" className="cyber-card rounded-xl px-5 py-8 text-center text-sm text-slate-400">
+                Không tìm thấy câu hỏi phù hợp với bộ lọc hiện tại.
+              </p>
+            )}
             {filteredFaqs.map((faq) => {
               const isOpen = openIds.includes(faq.id);
               return (
                 <div key={faq.id} className="cyber-card rounded-2xl overflow-hidden">
                   <button
+                    id={`corporate-faq-trigger-${faq.id}`}
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={`corporate-faq-panel-${faq.id}`}
                     onClick={() => toggleFaq(faq.id)}
                     className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left hover:bg-white/[0.03] transition cursor-pointer"
                   >
@@ -371,8 +387,13 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
                       }`}
                     />
                   </button>
-                  {isOpen && (
-                    <div className="px-5 pb-5 pt-1 text-sm text-slate-300 space-y-3 border-t border-white/5">
+                  <div
+                      hidden={!isOpen}
+                      id={`corporate-faq-panel-${faq.id}`}
+                      role="region"
+                      aria-labelledby={`corporate-faq-trigger-${faq.id}`}
+                      className="px-5 pb-5 pt-1 text-sm text-slate-300 space-y-3 border-t border-white/5"
+                    >
                       <p className="leading-relaxed">{faq.a}</p>
                       <div className="flex flex-wrap gap-4 pt-1 text-xs font-mono">
                         <button
@@ -389,7 +410,6 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
                         </button>
                       </div>
                     </div>
-                  )}
                 </div>
               );
             })}
