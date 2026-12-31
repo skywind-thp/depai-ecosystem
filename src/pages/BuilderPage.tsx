@@ -115,7 +115,7 @@ export const BuilderPage: React.FC = () => {
       if (resetGrapesOnUnmountRef.current) {
         resetGrapesOnUnmountRef.current = false;
       } else {
-        pendingGrapesDataRef.current = { html: editor.getHtml(), css: editor.getCss() };
+        pendingGrapesDataRef.current = { html: editor.getHtml(), css: editor.getCss() ?? '' };
       }
       editor.destroy();
       grapesEditorRef.current = null;
