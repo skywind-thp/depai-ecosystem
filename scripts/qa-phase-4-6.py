@@ -510,12 +510,180 @@ def main() -> int:
         not_found_ok = page.get_by_text("Không tìm thấy trang").count() > 0
         report["regression"]["notFoundRoute"] = not_found_ok
 
+        # 3g. A11Y-QA-001: Browser-level Command Palette focus trap/recovery & Contact Form live-region transition
+        page.set_viewport_size({"width": 1366, "height": 768})
+        page.goto(f"{BASE_URL}/#/corporate", wait_until="networkidle")
+        trigger = page.get_by_role("button", name="Mở bảng lệnh")
+        trigger.focus()
+        trigger.click()
+        page.wait_for_timeout(150)
+
+        get_bounds_js = """() => {
+          const dlg = document.querySelector('[role="dialog"]');
+          if (!dlg) return null;
+          const items = Array.from(dlg.querySelectorAll(
+            'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+          )).filter((el) =>
+            el.getAttribute('aria-hidden') !== 'true' &&
+            el.getClientRects().length > 0 &&
+            window.getComputedStyle(el).visibility !== 'hidden'
+          );
+          const desc = (el) => ({
+            tag: el.tagName,
+            id: el.id || '',
+            ariaLabel: el.getAttribute('aria-label') || '',
+            text: (el.textContent || '').trim().slice(0, 40),
+          });
+          return {
+            count: items.length,
+            first: items.length ? desc(items[0]) : null,
+            last: items.length ? desc(items[items.length - 1]) : null,
+          };
+        }"""
+
+        describe_active_js = """() => {
+          const el = document.activeElement;
+          const dlg = document.querySelector('[role="dialog"]');
+          return {
+            tag: el?.tagName || '',
+            id: el?.id || '',
+            ariaLabel: el?.getAttribute('aria-label') || '',
+            text: (el?.textContent || '').trim().slice(0, 40),
+            inDialog: Boolean(el && dlg && dlg.contains(el)),
+          };
+        }"""
+
+        bounds = page.evaluate(get_bounds_js)
+
+        # (1) Focus last visible focusable -> Tab wraps to first
+        page.evaluate("""() => {
+          const dlg = document.querySelector('[role="dialog"]');
+          const items = Array.from(dlg.querySelectorAll(
+            'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+          )).filter((el) =>
+            el.getAttribute('aria-hidden') !== 'true' &&
+            el.getClientRects().length > 0 &&
+            window.getComputedStyle(el).visibility !== 'hidden'
+          );
+          items[items.length - 1].focus();
+        }""")
+        page.keyboard.press("Tab")
+        active_after_tab_from_last = page.evaluate(describe_active_js)
+        tab_from_last_wraps_to_first = (
+            active_after_tab_from_last["inDialog"]
+            and active_after_tab_from_last["tag"] == bounds["first"]["tag"]
+            and active_after_tab_from_last["ariaLabel"] == bounds["first"]["ariaLabel"]
+            and active_after_tab_from_last["id"] == bounds["first"]["id"]
+        )
+
+        # (2) Focus first visible focusable -> Shift+Tab wraps to last
+        page.evaluate("""() => {
+          const dlg = document.querySelector('[role="dialog"]');
+          const items = Array.from(dlg.querySelectorAll(
+            'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+          )).filter((el) =>
+            el.getAttribute('aria-hidden') !== 'true' &&
+            el.getClientRects().length > 0 &&
+            window.getComputedStyle(el).visibility !== 'hidden'
+          );
+          items[0].focus();
+        }""")
+        page.keyboard.press("Shift+Tab")
+        active_after_shift_tab_from_first = page.evaluate(describe_active_js)
+        shift_tab_from_first_wraps_to_last = (
+            active_after_shift_tab_from_first["inDialog"]
+            and active_after_shift_tab_from_first["tag"] == bounds["last"]["tag"]
+            and active_after_shift_tab_from_first["text"] == bounds["last"]["text"]
+        )
+
+        # (3) Focus background header button -> Tab recovers to first focusable in dialog
+        page.evaluate("() => document.querySelector('header button')?.focus()")
+        bg_before_tab = page.evaluate(describe_active_js)
+        page.keyboard.press("Tab")
+        recovered_on_tab = page.evaluate(describe_active_js)
+        tab_from_bg_recovers_to_first = (
+            not bg_before_tab["inDialog"]
+            and recovered_on_tab["inDialog"]
+            and recovered_on_tab["tag"] == bounds["first"]["tag"]
+            and recovered_on_tab["ariaLabel"] == bounds["first"]["ariaLabel"]
+        )
+
+        # (4) Focus background header button -> Shift+Tab recovers to last focusable in dialog
+        page.evaluate("() => document.querySelector('header button')?.focus()")
+        bg_before_shift_tab = page.evaluate(describe_active_js)
+        page.keyboard.press("Shift+Tab")
+        recovered_on_shift_tab = page.evaluate(describe_active_js)
+        shift_tab_from_bg_recovers_to_last = (
+            not bg_before_shift_tab["inDialog"]
+            and recovered_on_shift_tab["inDialog"]
+            and recovered_on_shift_tab["tag"] == bounds["last"]["tag"]
+            and recovered_on_shift_tab["text"] == bounds["last"]["text"]
+        )
+
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(150)
+
+        # (5) Contact form: confirm polite/atomic live region appears only after submit transition
+        page.goto(f"{BASE_URL}/#/about", wait_until="networkidle")
+        live_region_locator = page.locator('[role="status"][aria-live="polite"][aria-atomic="true"]')
+        count_before_submit = live_region_locator.count()
+        page.fill("#contact-name", "A11Y-QA-001 Tester")
+        page.fill("#contact-email", "a11y-qa-001@example.com")
+        page.fill("#contact-message", "Browser regression check for live-region transition.")
+        page.locator('form button[type="submit"]').first.click()
+        page.wait_for_timeout(300)
+        count_after_submit = live_region_locator.count()
+        live_text = live_region_locator.first.inner_text().strip() if count_after_submit > 0 else ""
+        contact_live_region_pass = (
+            count_before_submit == 0
+            and count_after_submit == 1
+            and live_region_locator.first.is_visible()
+            and "Đã tiếp nhận yêu cầu thành công" in live_text
+            and "DEPAI-QA-001" in live_text
+        )
+
+        report["regression"]["a11yQa001"] = {
+            "scope": "Automated browser-level DOM/focus/live-region checks (does NOT replace manual NVDA/VoiceOver DEF-009).",
+            "commandDialogBounds": bounds,
+            "tabFromLastWrapsToFirst": {
+                "pass": tab_from_last_wraps_to_first,
+                "active": active_after_tab_from_last,
+            },
+            "shiftTabFromFirstWrapsToLast": {
+                "pass": shift_tab_from_first_wraps_to_last,
+                "active": active_after_shift_tab_from_first,
+            },
+            "tabFromBackgroundRecoversToFirst": {
+                "pass": tab_from_bg_recovers_to_first,
+                "before": bg_before_tab,
+                "after": recovered_on_tab,
+            },
+            "shiftTabFromBackgroundRecoversToLast": {
+                "pass": shift_tab_from_bg_recovers_to_last,
+                "before": bg_before_shift_tab,
+                "after": recovered_on_shift_tab,
+            },
+            "contactFormLiveRegionTransition": {
+                "pass": contact_live_region_pass,
+                "countBeforeSubmit": count_before_submit,
+                "countAfterSubmit": count_after_submit,
+                "text": live_text,
+            },
+            "allPass": all([
+                tab_from_last_wraps_to_first,
+                shift_tab_from_first_wraps_to_last,
+                tab_from_bg_recovers_to_first,
+                shift_tab_from_bg_recovers_to_last,
+                contact_live_region_pass,
+            ]),
+        }
+
         browser.close()
 
     out_path = EVIDENCE_DIR / "qa-phase-4-6-report.json"
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0
+    return 0 if report["regression"]["a11yQa001"]["allPass"] else 1
 
 
 if __name__ == "__main__":

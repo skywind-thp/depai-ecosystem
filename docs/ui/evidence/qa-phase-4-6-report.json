@@ -308,7 +308,86 @@
         "noUncaughtPageErrors": true
       }
     },
-    "notFoundRoute": true
+    "notFoundRoute": true,
+    "a11yQa001": {
+      "scope": "Automated browser-level DOM/focus/live-region checks (does NOT replace manual NVDA/VoiceOver DEF-009).",
+      "commandDialogBounds": {
+        "count": 10,
+        "first": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "Đóng",
+          "text": ""
+        },
+        "last": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "",
+          "text": "Cổng quản trịKhu vực xác thực quản trị"
+        }
+      },
+      "tabFromLastWrapsToFirst": {
+        "pass": true,
+        "active": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "Đóng",
+          "text": "",
+          "inDialog": true
+        }
+      },
+      "shiftTabFromFirstWrapsToLast": {
+        "pass": true,
+        "active": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "",
+          "text": "Cổng quản trịKhu vực xác thực quản trị",
+          "inDialog": true
+        }
+      },
+      "tabFromBackgroundRecoversToFirst": {
+        "pass": true,
+        "before": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "ThienPhong Tech — trang tổng quan",
+          "text": "ThienPhongTechDePAI Ecosystem",
+          "inDialog": false
+        },
+        "after": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "Đóng",
+          "text": "",
+          "inDialog": true
+        }
+      },
+      "shiftTabFromBackgroundRecoversToLast": {
+        "pass": true,
+        "before": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "ThienPhong Tech — trang tổng quan",
+          "text": "ThienPhongTechDePAI Ecosystem",
+          "inDialog": false
+        },
+        "after": {
+          "tag": "BUTTON",
+          "id": "",
+          "ariaLabel": "",
+          "text": "Cổng quản trịKhu vực xác thực quản trị",
+          "inDialog": true
+        }
+      },
+      "contactFormLiveRegionTransition": {
+        "pass": true,
+        "countBeforeSubmit": 0,
+        "countAfterSubmit": 1,
+        "text": "Đã tiếp nhận yêu cầu thành công!\n\nMã hồ sơ: DEPAI-QA-001 · Đã tiếp nhận qua API\n\nGửi yêu cầu khác"
+      },
+      "allPass": true
+    }
   },
   "consoleErrors": [
     "Failed to load resource: the server responded with a status of 404 (Not Found)"

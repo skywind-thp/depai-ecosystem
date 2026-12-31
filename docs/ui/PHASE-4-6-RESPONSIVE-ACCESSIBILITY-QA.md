@@ -57,6 +57,8 @@ Validate the Phase 4 UI changes across viewport sizes, keyboard interaction, ass
 | 11. DEF-008: Engine isolation & public published-only | **PASS** | Cross-engine saves rejected with HTTP `409`; UI engine toggle disabled for active page; draft-only page returned HTTP `404`; published `/#/page?slug=e2e-puck-page` and `e2e-grapes-page` served v2 published content (not v3/v4 drafts). Evidence: [`def-008-published-puck.png`](evidence/def-008-published-puck.png), [`def-008-published-grapesjs.png`](evidence/def-008-published-grapesjs.png) |
 | 12. Unknown hash route handling | PASS | `/#/nonexistent-qa-route` renders `NotFoundView` |
 | 13. Unexpected console/network 404 check | PASS | `unexpectedConsoleErrors: []`, `pageErrors: []`; the sole 404 recorded is the intentional negative test `GET /api/public/pages/draft-only` (`expected: true`) |
+| 14. A11Y-QA-001: Command Palette boundary wrap & background recovery | **PASS** (automated browser) | `scripts/qa-phase-4-6.py` → `regression.a11yQa001`: `Tab` from last (`Cổng quản trị`) wraps to first (`Đóng`), `Shift+Tab` from first wraps to last, `Tab` from background header button recovers to first, `Shift+Tab` from background recovers to last (`allPass: true`). *Does not replace manual DEF-009 screen-reader speech verification.* |
+| 15. A11Y-QA-001: Contact Form live-region transition | **PASS** (automated browser) | `countBeforeSubmit: 0` → `countAfterSubmit: 1` on `[role="status"][aria-live="polite"][aria-atomic="true"]` containing confirmation + `DEPAI-QA-001`. *Does not replace manual DEF-009 screen-reader speech verification.* |
 
 ## Defects Identified and Fixed
 
