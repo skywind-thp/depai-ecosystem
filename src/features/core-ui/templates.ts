@@ -39,8 +39,19 @@ const routeTitles: Record<CoreContentRoute, { eyebrow: string; title: string; de
 
 export const getCoreRoutePuckData = (route: CoreContentRoute): PuckPageData => {
   const heading = routeTitles[route];
+  const corporateSections = [
+    ['CorporateHero', 'corporate-hero'],
+    ['CorporateKPI', 'corporate-kpi'],
+    ['TechnologyPillars', 'technology-pillars'],
+    ['RobotOSOverview', 'robotos-overview'],
+    ['RDCenters', 'rd-centers'],
+    ['CorporateFAQ', 'corporate-faq'],
+  ] as const;
+
   return {
     root: { props: { title: heading.title } },
-    content: [{ type: 'CoreRoute', props: { id: `CoreRoute-${route.slice(1)}`, route } }],
+    content: route === '/corporate'
+      ? corporateSections.map(([type, id]) => ({ type, props: { id } }))
+      : [{ type: 'CoreRoute', props: { id: `CoreRoute-${route.slice(1)}`, route } }],
   };
 };
