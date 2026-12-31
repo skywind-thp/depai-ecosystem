@@ -2,15 +2,16 @@
 
 **Priority:** High  
 **Phase:** 2 — Backend modularization  
+**Status:** Specification only — **Phase 2 not started** (not an implementation result; begins only when an implementation PR with passing test evidence is opened)  
 **Implementation agent:** Google Antigravity  
 **Architecture owner/reviewer:** ChatGPT  
 **Code review support:** GitHub Copilot  
-**Target baseline:** `feature/grapesjs-puck-page-builder` (PR #2 head, after refreshing its base)  
+**Target baseline (retrieved 2026-12-31):** `feature/grapesjs-puck-page-builder` (PR #2 head @ `61453eb6b753a27c8af737b0f893526ac59fb294`, based on PR #1 `refactor/architecture-ui-hardening` @ `9e92a11a862d3961b3abb5ec76dd0c2e5a7e1c06` — refresh live heads before starting implementation)  
 **Suggested working branch:** `refactor/backend-modules`
 
 ## Objective
 
-Extract the Express backend from the root `server.js` into small, testable modules while preserving all existing API behaviour, Firebase authorization rules, rate limiting and Cloud Run startup behaviour.
+Extract the Express backend from the root `server.js` into small, testable ESM modules under the standardized `server/` directory (matching `docs/architecture-audit.md` §6 and `docs/modernization-roadmap.md` Phase 2) while keeping root `server.js` as the thin process entry point and preserving all existing API behaviour, Firebase authorization rules, rate limiting and Cloud Run startup behaviour.
 
 This is a behaviour-preserving refactor. Do not redesign endpoints or alter the Firestore data model in this task.
 

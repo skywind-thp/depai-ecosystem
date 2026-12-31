@@ -1,55 +1,69 @@
-# DEPai Ecosystem — Modernization Execution Plan
+# DePAI Ecosystem — Modernization Execution Plan
 
 **Priority:** High  
 **Execution model:** Analyze → Plan → Implement → Verify → Review  
 **Working branch:** `project/architecture-modernization-plan`  
-**Baseline branch:** `refactor/architecture-ui-hardening`
+**Baseline branch:** `refactor/architecture-ui-hardening` (`9e92a11a862d3961b3abb5ec76dd0c2e5a7e1c06`, retrieved 2026-12-31)  
+**PR #6 scope:** Phase 1 documentation only (architecture audit, roadmap, and `BE-001` task specification). No runtime code changes or deployments.
+
+## Phase status and acceptance boundaries
+
+| Phase | Scope | Current status (2026-12-31) | Acceptance boundary |
+|---|---|---|---|
+| Phase 0 | PR baseline & change-stream control | Baseline SHAs & CI recorded in `docs/architecture-audit.md`; merge sequence pending approval | Reproducible PR SHAs, CI evidence, and approved merge plan |
+| Phase 1 | Architecture audit & technical specification | **In review (PR #6)** | Audit, evidence-backed inventory, roadmap, and `BE-001` specification only — no runtime code |
+| Phase 2 (`BE-001`) | Backend modularization (`server/` + root `server.js`) | **Not started** (specification only in `docs/tasks/BE-001-backend-modularization.md`) | Begins only when an implementation PR with passing test evidence is opened and verified |
+| Phases 3–7 | Frontend modularization, Page Builder review, UI/UX, QE, RC | **Not started** | Separate reviewable PRs with CI and acceptance evidence |
 
 ## Phase 0 — Repository and change-stream control
 
 **Objective:** Establish a safe, reproducible baseline.
 
 Tasks:
-- Refresh branch heads, PR status, review comments and CI runs.
-- Preserve PR #1 through PR #4; do not force-push or merge automatically.
-- Reconcile the PR dependency graph: PR #1 is the base for PR #2; PR #3 and PR #4 are based on main.
+- Refresh branch heads, PR status, review comments and CI runs (exact SHAs and workflow run URLs recorded in `docs/architecture-audit.md` §3).
+- Preserve PR #1 through PR #4 and PR #6; do not force-push or merge automatically.
+- Reconcile the PR dependency graph: PR #1 (`9e92a11a`) is the base for PR #2 (`61453eb6`) and PR #6; PR #3 (`e72e7d3b`) and PR #4 (`9554668b`) are based on `main` (`472e335b`, while live `main` is `5bb5cc40`).
 - Identify overlapping files and test scripts before integrating changes.
 - Confirm no production deployment is part of this work.
 
 Exit criteria:
 - Every active PR has a recorded base/head SHA and CI status.
 - A merge sequence and conflict plan are approved.
-- No unreviewed change is applied to main.
+- No unreviewed change is applied to `main`.
 
 ## Phase 1 — Architecture audit and technical specification
 
 **Objective:** Convert the repository findings into an actionable, file-level plan.
 
 Tasks:
-- Document current frontend, backend, Firebase and deployment boundaries.
-- Inventory API routes, Firestore collections, auth gates and page routes.
-- Define module ownership, dependency direction and test boundaries.
+- Document current frontend, backend, Firebase and deployment boundaries with concrete source paths.
+- Inventory API routes, Firestore collections, auth gates and page routes (labeling unverified runtime/infrastructure items as **Pending verification**).
+- Define standardized target module ownership (`server/` with root `server.js` as thin entry point), dependency direction and test boundaries.
 - Classify refactoring as extraction, behaviour-preserving change or functional change.
 - Record risks, rollback points and acceptance criteria.
 
 Exit criteria:
-- Architecture audit and modernization plan are committed.
+- Architecture audit, evidence-backed inventory, modernization plan and `BE-001` task specification are committed and reviewed.
 - Every implementation task has a bounded scope and acceptance test.
+- Phase 1 acceptance covers documentation/specification only; it does not claim Phase 2 implementation or runtime test execution.
 
 ## Phase 2 — Backend modularization
 
-**Objective:** Decouple Express app composition from process startup and domain logic.
+**Status:** **Not started** — `docs/tasks/BE-001-backend-modularization.md` is a task specification, not an implementation result.
+
+**Objective:** Decouple Express app composition from process startup and domain logic using the standardized `server/` layout while keeping root `server.js` as the thin process entry point.
 
 Tasks:
-- Extract an app factory and explicit server startup.
-- Separate Firebase Admin configuration, authentication, rate limiting and error handling.
-- Extract route handlers and domain services incrementally.
+- Extract an Express app factory (`server/app.js`) and explicit server startup (`server/start.js` invoked by root `server.js`).
+- Separate Firebase Admin configuration (`server/config/`), authentication, rate limiting and error handling (`server/middleware/`).
+- Extract route handlers (`server/routes/`), validators/sanitizers (`server/validators/`) and domain services (`server/services/`) incrementally.
 - Preserve current API paths, status codes and response contracts.
-- Add request validation and integration tests.
+- Add request validation and integration tests without live Firebase credentials.
 - Verify Cloud Run proxy trust configuration and Firestore TTL operational requirements.
 
 Exit criteria:
-- Tests can create an app without binding a fixed port.
+- An implementation PR exists with passing CI/test evidence on its exact head SHA.
+- Tests can create an app (`server/app.js`) without binding a fixed port.
 - Existing API contracts remain compatible.
 - API tests cover authentication, validation, authorization, persistence and failure paths.
 
