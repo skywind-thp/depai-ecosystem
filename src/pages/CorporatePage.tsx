@@ -15,12 +15,16 @@ import {
 } from 'lucide-react';
 import { CORPORATE_FAQS, Lang, RoutePath } from '../data/siteData';
 
+export type CorporateSection = 'hero' | 'kpi' | 'pillars' | 'robotos' | 'rd-centers' | 'faq';
+
 interface CorporatePageProps {
   navigate: (to: RoutePath) => void;
   lang: Lang;
+  section?: CorporateSection;
 }
 
-export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) => {
+export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, section }) => {
+  const visible = (name: CorporateSection) => !section || section === name;
   const [faqQuery, setFaqQuery] = useState('');
   const [faqCategory, setFaqCategory] = useState('Tất Cả');
   const [openIds, setOpenIds] = useState<string[]>(['01']);
@@ -41,11 +45,14 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
   return (
     <div className="relative">
       {/* Ambient background glow */}
-      <div className="pointer-events-none fixed inset-0 cyber-grid opacity-55" />
-      <div className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-cyan-500/10 blur-[120px] rounded-full" />
+      {visible('hero') && <>
+        <div className="pointer-events-none fixed inset-0 cyber-grid opacity-55" />
+        <div className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-cyan-500/10 blur-[120px] rounded-full" />
+      </>}
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10">
-        <DataNotice />
+      <div className={section ? 'contents' : 'relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10'}>
+        {visible('hero') && <DataNotice />}
+        {visible('hero') && (
         {/* 1. HERO SECTION */}
         <section className="grid lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
@@ -123,6 +130,9 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
           </div>
         </section>
 
+        )}
+
+        {visible('kpi') && (
         {/* 4-COLUMN KPI STRIP */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
@@ -138,6 +148,9 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
           ))}
         </section>
 
+        )}
+
+        {visible('pillars') && (
         {/* 2. CORE TECHNOLOGY PILLARS */}
         <section className="space-y-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
@@ -201,6 +214,9 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
           </div>
         </section>
 
+        )}
+
+        {visible('robotos') && (
         {/* 3. DEPAI ROBOTOS (v5.0) */}
         <section className="cyber-card-glow rounded-3xl p-8 sm:p-10 space-y-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
@@ -240,6 +256,9 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
           </div>
         </section>
 
+        )}
+
+        {visible('rd-centers') && (
         {/* 4. R&D CENTERS */}
         <section className="space-y-6">
           <h3 className="font-display text-2xl sm:text-3xl font-bold text-white text-center">
@@ -275,6 +294,9 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
           </div>
         </section>
 
+        )}
+
+        {visible('faq') && (
         {/* 5. INTERACTIVE FAQ */}
         <section className="space-y-6">
           <div className="text-center space-y-2">
@@ -391,6 +413,8 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang }) 
             </button>
           </div>
         </section>
+        )}
+
       </div>
     </div>
   );
