@@ -78,7 +78,7 @@ node scripts/run-def-008-e2e.mjs
 Uses `firebase-tools@14` (Java 21 compatible), project `upbeat-antonym-t3zd3` strictly inside local in-memory emulators (`127.0.0.1:9099` and `127.0.0.1:8080`), builds an isolated `dist-e2e/` bundle, seeds synthetic test users (`nonadmin@depai.test`, `admin@depai.test`) with no committed credentials, runs real Chrome via Playwright, and cleans up `dist-e2e/`.
 
 ## Remaining Issues / Pre-Merge Gates
-- **DEF-009 – BLOCKED (Manual Desktop Screen-Reader Verification):** Headless Linux VM does not provide macOS VoiceOver or Windows NVDA. Requires a human operator on Windows (NVDA + Chrome/Firefox) or macOS (VoiceOver + Safari/Chrome):
+- **DEF-009 – BLOCKED (Manual Desktop Screen-Reader Verification):** Headless Linux VM does not provide macOS VoiceOver or Windows NVDA. Prepared the full reproducible test package and evidence template in [`docs/ui/DEF-009-SCREEN-READER-TEST-PACKAGE.md`](DEF-009-SCREEN-READER-TEST-PACKAGE.md) (`SR-01` through `SR-08`). Requires a human operator on Windows (NVDA + Chrome/Firefox) or macOS (VoiceOver + Safari):
   - [ ] Landmarks (`header`, `nav`, `main`, `footer`, quick dock `nav`)
   - [ ] Heading hierarchy (`h1` on `/corporate`, `/about`, `/os`, `/academy`, `/admin`, `/builder`)
   - [ ] About tablist semantics (`ArrowLeft`/`ArrowRight`/`Home`/`End`, `aria-selected`)
