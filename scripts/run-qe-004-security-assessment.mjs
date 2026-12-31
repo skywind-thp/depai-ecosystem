@@ -19,6 +19,7 @@ const AUTH_HOST = '127.0.0.1';
 const AUTH_PORT = 9299;
 const FIRESTORE_HOST = '127.0.0.1';
 const FIRESTORE_PORT = 8280;
+const FIREBASE_TOOLS_VERSION = '14.27.0';
 const BASELINE_SHA = 'ccb5ef559a6a84db487c79254b7b0f2032d08690';
 
 process.env.FIREBASE_AUTH_EMULATOR_HOST = `${AUTH_HOST}:${AUTH_PORT}`;
@@ -194,7 +195,7 @@ async function main() {
     'npx',
     [
       '-y',
-      'firebase-tools@14',
+      `firebase-tools@${FIREBASE_TOOLS_VERSION}`,
       'emulators:start',
       '--config',
       'firebase.security-emulator.json',
@@ -403,14 +404,14 @@ async function main() {
       },
     );
 
-    // ===================== SEC-02-B: Spoofing & IDOR =====================
+    // ===================== SEC-02-B: Spoofing & IDOR (every protected route/method) =====================
     advanceClock(120_000);
     await runCase(
       {
         id: 'SEC-02-B-SPOOF',
         domain: 'SEC-02',
-        objective: 'Body/query spoofing of ownerId, userId, and admin flag is ignored on partner-requests, my-requests, and Page Builder',
-        expectedResult: 'ownerId derived from verified token; query ownerId ignored for Bob; non-admin with admin:true in body gets 403',
+        objective: 'Body/query spoofing of ownerId, userId, and admin flag is ignored; non-admin gets 403 on ALL 7 Page Builder routes individually',
+        expectedResult: 'ownerId derived from verified token; Bob query ownerId ignored; non-admin with spoofed admin:true gets 403 on every Page Builder route/method',
       },
       async () => {
         const pr = await httpJson(`${primary.baseUrl}/api/partner-requests`, {
@@ -428,13 +429,36 @@ async function main() {
         assert.deepEqual(bobIdor.json.tickets, []);
         assert.deepEqual(bobIdor.json.partnerRequests, []);
 
-        const esc = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-esc/save`, {
-          method: 'POST',
+        const pbRoutes = [
+          ['GET', '/api/page-builder/pages'],
+          ['GET', '/api/page-builder/pages/sec-esc?ownerId=qe4-admin'],
+          ['POST', '/api/page-builder/preview', { slug: 'sec-esc', title: 'Esc', engine: 'grapesjs', html: '<p>x</p>', css: '', admin: true }],
+          ['POST', '/api/page-builder/pages/sec-esc/save', { title: 'Esc', engine: 'puck', data: { content: [], root: {} }, admin: true, role: 'admin' }],
+          ['POST', '/api/page-builder/pages/sec-esc/publish', { title: 'Esc', engine: 'puck', data: { content: [], root: {} }, admin: true, role: 'admin' }],
+          ['GET', '/api/page-builder/pages/sec-esc/versions'],
+          ['POST', '/api/page-builder/pages/sec-esc/restore/1', { admin: true, role: 'admin' }],
+        ];
+        const pbResults = [];
+        for (const [method, urlPath, body] of pbRoutes) {
+          const r = await httpJson(`${primary.baseUrl}${urlPath}`, {
+            method,
+            headers: bearer(aliceToken),
+            body,
+          });
+          assert.equal(r.status, 403, `Expected 403 for non-admin ${method} ${urlPath}, got ${r.status}`);
+          pbResults.push({ route: `${method} ${urlPath}`, status: r.status });
+        }
+
+        const adminMeSpoof = await httpJson(`${primary.baseUrl}/api/admin/me?admin=true&role=admin`, {
           headers: bearer(aliceToken),
-          body: { title: 'Esc', engine: 'puck', data: { content: [], root: {} }, admin: true, role: 'admin' },
         });
-        assert.equal(esc.status, 403);
-        return { partnerOwnerId: pr.json.ownerId, bobCount: bobIdor.json.partnerRequests.length, escalationStatus: esc.status };
+        assert.equal(adminMeSpoof.status, 403);
+        return {
+          partnerOwnerId: pr.json.ownerId,
+          bobPartnerCount: bobIdor.json.partnerRequests.length,
+          adminMeSpoofStatus: adminMeSpoof.status,
+          pageBuilderRoutes: pbResults,
+        };
       },
     );
 
@@ -566,59 +590,108 @@ async function main() {
       },
     );
 
-    // ===================== SEC-06-A: Runtime security headers & CORS =====================
+    // ===================== SEC-06-A: Runtime security headers & CORS observation =====================
     await runCase(
       {
         id: 'SEC-06-A-HEADERS',
         domain: 'SEC-06',
-        objective: 'Record actual Express runtime security headers and CORS posture on API and SPA HTML responses',
-        expectedResult: 'x-powered-by absent; presence/absence of CSP, nosniff, X-Frame-Options, HSTS, Referrer-Policy, Permissions-Policy, CORS recorded accurately',
+        objective: 'Observe actual Express security headers (x-powered-by disabled; other headers recorded as observations) and cross-origin ACAO header on tested routes',
+        expectedResult: 'x-powered-by absent; missing recommended headers & CORS ACAO presence recorded explicitly (observation-only, not broader compliance PASS)',
       },
       async () => {
-        const apiRes = await httpJson(`${primary.baseUrl}/api/health`);
-        const spaRes = await httpJson(`${primary.baseUrl}/`);
-        const pick = (hdrs) => ({
-          'x-powered-by': hdrs.get('x-powered-by'),
-          'content-security-policy': hdrs.get('content-security-policy'),
-          'x-content-type-options': hdrs.get('x-content-type-options'),
-          'x-frame-options': hdrs.get('x-frame-options'),
-          'strict-transport-security': hdrs.get('strict-transport-security'),
-          'referrer-policy': hdrs.get('referrer-policy'),
-          'permissions-policy': hdrs.get('permissions-policy'),
-          'access-control-allow-origin': hdrs.get('access-control-allow-origin'),
+        const apiRes = await httpJson(`${primary.baseUrl}/api/health`, {
+          headers: { Origin: 'https://evil.example' },
         });
-        headersObserved = { apiHealth: pick(apiRes.headers), spaRoot: pick(spaRes.headers) };
+        const spaRes = await httpJson(`${primary.baseUrl}/`, {
+          headers: { Origin: 'https://evil.example' },
+        });
+        const headerNames = [
+          'content-security-policy',
+          'x-content-type-options',
+          'x-frame-options',
+          'strict-transport-security',
+          'referrer-policy',
+          'permissions-policy',
+        ];
+        const pick = (hdrs) => {
+          const out = {
+            'x-powered-by': hdrs.get('x-powered-by'),
+            'access-control-allow-origin': hdrs.get('access-control-allow-origin'),
+          };
+          for (const h of headerNames) out[h] = hdrs.get(h);
+          return out;
+        };
+        const apiHeaders = pick(apiRes.headers);
+        const spaHeaders = pick(spaRes.headers);
+        const missingRecommended = {
+          apiHealth: headerNames.filter((h) => !apiHeaders[h]),
+          spaRoot: headerNames.filter((h) => !spaHeaders[h]),
+        };
+        headersObserved = {
+          classification: 'observation-only',
+          note: 'Only x-powered-by absence is asserted. Missing defense-in-depth headers are recorded as hardening observation SEC-09. CORS observation covers only tested GET /api/health and GET / with Origin: https://evil.example.',
+          apiHealth: apiHeaders,
+          spaRoot: spaHeaders,
+          missingRecommended,
+        };
         assert.equal(apiRes.headers.get('x-powered-by'), null);
         assert.equal(spaRes.headers.get('x-powered-by'), null);
         return headersObserved;
       },
     );
 
-    // ===================== SEC-07-A: Supply-chain audit summary =====================
+    // ===================== SEC-07-A: Supply-chain audit summary (strict, no false zeros) =====================
     await runCase(
       {
         id: 'SEC-07-A-SUPPLY-CHAIN',
         domain: 'SEC-07',
-        objective: 'Capture production npm audit breakdown (severity, direct vs transitive) and lockfile status (read-only)',
-        expectedResult: 'Machine-readable vulnerability summary recorded without modifying lockfile or dependencies',
+        objective: 'Capture valid production npm audit JSON (severity, direct vs transitive); fail strictly if audit CLI/network/JSON fails',
+        expectedResult: 'Valid npm auditReportVersion/metadata.vulnerabilities object returned without lockfile changes (zero false-zero PASS on CLI/network errors)',
       },
       async () => {
-        let raw = '{}';
+        let raw = '';
+        let exitCode = 0;
+        let stderr = '';
         try {
-          raw = execSync('npm audit --omit=dev --json', { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+          raw = execSync('npm audit --omit=dev --json', {
+            cwd: rootDir,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
         } catch (err) {
-          raw = err.stdout || '{}';
+          exitCode = typeof err?.status === 'number' ? err.status : 1;
+          raw = typeof err?.stdout === 'string' ? err.stdout : '';
+          stderr = typeof err?.stderr === 'string' ? err.stderr : String(err?.message || err);
         }
-        const parsed = JSON.parse(raw);
+        assert.ok(raw.trim().length > 0, `npm audit produced empty stdout (exit=${exitCode}): ${stderr.slice(0, 300)}`);
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (parseErr) {
+          assert.fail(`npm audit returned invalid JSON (exit=${exitCode}): ${parseErr.message}`);
+        }
+        assert.equal(Boolean(parsed?.error), false, `npm audit returned error payload: ${JSON.stringify(parsed?.error)}`);
+        const metaVulns = parsed?.metadata?.vulnerabilities;
+        assert.ok(
+          metaVulns &&
+            typeof metaVulns === 'object' &&
+            typeof metaVulns.total === 'number' &&
+            typeof metaVulns.critical === 'number' &&
+            typeof metaVulns.high === 'number',
+          'npm audit JSON missing valid metadata.vulnerabilities counts',
+        );
         const vulns = parsed.vulnerabilities || {};
         const directCount = Object.values(vulns).filter((v) => v.isDirect).length;
         const transitiveCount = Object.values(vulns).filter((v) => !v.isDirect).length;
         supplyChainAudit = {
-          metadata: parsed.metadata?.vulnerabilities || {},
+          auditReportVersion: parsed.auditReportVersion || null,
+          exitCode,
+          metadata: metaVulns,
           directVulnerabilities: directCount,
           transitiveVulnerabilities: transitiveCount,
+          firebaseToolsPinned: FIREBASE_TOOLS_VERSION,
           baselineSha: BASELINE_SHA,
-          note: 'PR #20 (QE-003) workflow hardening is unmerged and NOT treated as part of baseline ccb5ef55.',
+          note: 'Report-only vulnerability triage. PR #20 (QE-003) workflow hardening is unmerged and NOT treated as part of baseline ccb5ef55.',
         };
         return supplyChainAudit;
       },
@@ -630,14 +703,16 @@ async function main() {
       {
         id: 'SEC-08-A-LOGS',
         domain: 'SEC-08',
-        objective: 'Verify runtime logs and HTTP error responses do not expose synthetic ID tokens, Authorization headers, stack traces, or internal DB errors',
-        expectedResult: 'Zero occurrences of synthetic token prefix, "Bearer ", "SECRET_DB_INTERNAL_ERR", or stack frames in captured logs or HTTP error bodies',
+        objective: 'Verify runtime logs and HTTP error bodies do not expose synthetic tokens, Authorization/Bearer, PII (email/phone/message), internal DB errors, or stack traces',
+        expectedResult: 'Zero occurrences of synthetic secrets/PII/internal markers in captured logs AND HTTP error response bodies for tested failure paths',
       },
       async () => {
+        const syntheticPhone = '+84-900-000-123';
+        const syntheticMsg = 'SYNTHETIC_SECRET_MSG_991';
         const err1 = await httpJson(`${dbFail.baseUrl}/api/contact`, {
           method: 'POST',
           headers: bearer(aliceToken),
-          body: { name: 'Alice', email: 'alice@depai.test', message: 'Trigger DB error' },
+          body: { name: 'Alice Synthetic', email: 'alice@depai.test', phone: syntheticPhone, message: syntheticMsg },
         });
         const err2 = await httpJson(`${dbFail.baseUrl}/api/my-requests`, { headers: bearer(aliceToken) });
         const err3 = await httpJson(`${authOutage.baseUrl}/api/admin/me`, { headers: bearer(adminToken) });
@@ -653,19 +728,24 @@ async function main() {
 
         const checks = {
           tokenInLogs: joinedLogs.includes(tokenSnippet) || joinedLogs.includes(adminSnippet),
-          bearerInLogs: joinedLogs.includes('Bearer '),
+          bearerOrAuthHeaderInLogs: /\bBearer\s+|\bAuthorization\b/i.test(joinedLogs),
+          piiEmailInLogs: joinedLogs.includes('alice@depai.test'),
+          piiPhoneInLogs: joinedLogs.includes(syntheticPhone),
+          piiMessageInLogs: joinedLogs.includes(syntheticMsg),
+          stackInLogs: /\bat\s+\S+\s+\(.*:\d+:\d+\)/.test(joinedLogs),
           tokenInBodies: joinedBodies.includes(tokenSnippet) || joinedBodies.includes(adminSnippet),
+          bearerInBodies: /\bBearer\s+/i.test(joinedBodies),
+          piiEmailInBodies: joinedBodies.includes('alice@depai.test'),
+          piiPhoneInBodies: joinedBodies.includes(syntheticPhone),
+          piiMessageInBodies: joinedBodies.includes(syntheticMsg),
           secretDbInBodies: joinedBodies.includes('SECRET_DB_INTERNAL_ERR'),
           stackInBodies: /\bat\s+\S+\s+\(.*:\d+:\d+\)/.test(joinedBodies),
-          piiEmailInLogs: joinedLogs.includes('alice@depai.test'),
           capturedLogCount: capturedLogs.length,
         };
-        assert.equal(checks.tokenInLogs, false, 'ID token leaked in logs');
-        assert.equal(checks.bearerInLogs, false, 'Bearer header leaked in logs');
-        assert.equal(checks.tokenInBodies, false, 'ID token leaked in HTTP response');
-        assert.equal(checks.secretDbInBodies, false, 'Internal DB error leaked in HTTP response');
-        assert.equal(checks.stackInBodies, false, 'Stack trace leaked in HTTP response');
-        assert.equal(checks.piiEmailInLogs, false, 'Synthetic PII email leaked in logs');
+        for (const [k, v] of Object.entries(checks)) {
+          if (k === 'capturedLogCount') continue;
+          assert.equal(v, false, `SEC-08 leak detected: ${k} === true`);
+        }
         return checks;
       },
     );
@@ -679,13 +759,16 @@ async function main() {
       projectId: DEMO_PROJECT_ID,
       environment: {
         nodeVersion: process.version,
+        firebaseToolsVersion: FIREBASE_TOOLS_VERSION,
         platform: process.platform,
         authEmulator: `${AUTH_HOST}:${AUTH_PORT}`,
         firestoreEmulator: `${FIRESTORE_HOST}:${FIRESTORE_PORT}`,
       },
+      scopeNote: '8/8 reflects the 8 automated assessment groups executed in this runner; it does NOT claim completion of the entire Plan v2 matrix (see notYetTested).',
       notYetTested: [
         'SEC-05-A/B browser-rendered visual XSS and live iframe sandbox interaction (requires headless browser E2E)',
-        'SEC-06 Cloud Run/IAM production posture, ingress proxy trust chain, and API key HTTP referrer restrictions (no production access authorized)',
+        'SEC-06 Cloud Run/IAM production posture, ingress proxy trust chain, API key HTTP referrer restrictions, and full cross-origin CORS topology (no production access authorized)',
+        'SEC-08 broader PII/credential coverage beyond the tested synthetic email, phone, message, token, and error routes',
       ],
       summary: { total: testCases.length, passed, failed },
       headersObserved,

@@ -1,4 +1,4 @@
-# QE-004 – Security Assessment Plan (v2 – Revised for Final Review, Planning Only)
+# QE-004 – Security Assessment Plan (v2 – Approved & Executed)
 
 **Baseline commit SHA (exact):** `feature/grapesjs-puck-page-builder` @ `ccb5ef559a6a84db487c79254b7b0f2032d08690`  
 *(Any future baseline change will be explicitly recorded with the new SHA and reason.)*
@@ -8,7 +8,10 @@
 - PR #19 (`qe/qe-002-api-integration-tests` @ `1d860377dd2900525788f4d815444af1ada5c277`, OPEN/Draft)
 - PR #20 (`qe/qe-003-ci-quality-gates` @ `06893997ca8b893e2526b66895802d79fdbbf542`, OPEN/Draft)
 
-**Authorization status:** Planning/documentation only. **No QE-004 test execution, remediation, code/rules/config change, branch, commit, or implementation PR is authorized or performed.**
+**Status / History:**
+- **Plan v2 approved:** [Issue #22 comment #8267925016](https://github.com/skywind-thp/depai-ecosystem/issues/22#issuecomment-8267925016) (with `SEC-04-A` clarification reflected in [comment #8267932563](https://github.com/skywind-thp/depai-ecosystem/issues/22#issuecomment-8267932563)).
+- **Assessment execution authorized:** Separate user approval after Plan v2 acceptance; executed as **assessment-only** in Draft PR #23 — see execution report [`docs/security/QE-004-SECURITY-ASSESSMENT.md`](./QE-004-SECURITY-ASSESSMENT.md).
+- **Still prohibited:** No production code changes, `firestore.rules` edits, remediation PRs, Cloud Run/IAM changes, merges, or deployments.
 
 ---
 
@@ -110,4 +113,4 @@ Every case records: `objective`, `preconditions`, `environment`, `safeProcedure`
   - Safe local runtime log-capture test planned (`SEC-08`).
   - Baseline `ccb5ef55` explicitly separated from unmerged PRs `#17`, `#19`, `#20`.
 
-**Authorization gate:** Plan v2 submitted for final ChatGPT review. **No QE-004 execution, remediation, or implementation PR will start until separately authorized.**
+**Execution status:** Assessment-only execution recorded in Draft PR #23 (`docs/security/QE-004-SECURITY-ASSESSMENT.md`). No remediation, production code change, merge, or deployment is authorized.

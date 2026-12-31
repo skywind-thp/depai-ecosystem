@@ -2,30 +2,34 @@
 
 **Baseline SHA:** `feature/grapesjs-puck-page-builder` @ `ccb5ef559a6a84db487c79254b7b0f2032d08690`  
 **Scope:** Assessment-only PR. Zero changes to `server/**`, `src/**`, `firestore.rules`, `package.json`, `package-lock.json`, Cloud Run/IAM, or repository settings.  
-**Related unmerged PRs (NOT treated as baseline):** PR #17 (QE-001), PR #19 (QE-002), PR #20 (QE-003).
+**Related unmerged PRs (NOT treated as baseline):** PR #17 (QE-001), PR #19 (QE-002), PR #20 (QE-003).  
+**Reproducibility:** Pins exact `firebase-tools@14.27.0` (verified from `registry.npmjs.org`) and full 40-char GitHub Action SHAs.
 
-## Methodology & Limitations
+## Methodology & Explicit Coverage Boundaries
 
 - Executed locally/in CI against isolated synthetic project `demo-depai-qe-004` on loopback Firebase Auth (`127.0.0.1:9299`) and Firestore (`127.0.0.1:8280`) emulators.
+- **8/8 scope clarification:** Passing `8/8` means the **8 automated assessment groups implemented in this runner** passed — it does **not** claim completion of the entire Plan v2 matrix.
 - **Admin SDK bypass limitation:** Firebase Admin SDK bypasses `firestore.rules`; client-SDK Rules coverage (QE-001) does **not** prove backend Express authorization is secure.
-- **Not Assessed (no production access authorized):** Production Cloud Run Node runtime, IAM roles, ingress proxy chain, API key HTTP referrer restrictions, and live CORS topology.
-- **Not Yet Tested in Node runner:** Headless browser rendering & live `<iframe sandbox>` DOM verification (requires separate browser E2E step).
+- **Not Assessed (no production access authorized):** Production Cloud Run Node runtime, IAM roles, ingress proxy chain, API key HTTP referrer restrictions, and full cross-origin CORS topology.
+- **Not Yet Tested in Node runner:** Headless browser rendering & live `<iframe sandbox>` DOM verification (`SEC-05-A/B`), and broader PII/credential paths beyond the tested synthetic inputs (`SEC-08`).
 
-## Coverage Summary (8 Automated Assessment Groups)
+## Automated Runner Groups (`scripts/run-qe-004-security-assessment.mjs`)
 
-- `SEC-01-B-ALL`: Transient Auth outage returns `503` across `POST /api/partner-requests`, `GET /api/my-requests`, and all 7 `/api/page-builder/**` routes.
-- `SEC-02-B-SPOOF`: Body/query spoofing (`ownerId`, `userId`, `admin: true`) ignored; non-admin gets `403`.
-- `SEC-04-A-CONTRACTS`: Malformed JSON (`400`) & oversized JSON (`413`) match `{ error: 'Invalid request.' }`; route-level `400` responses assert their own safe contracts.
-- `SEC-05-A-GRAPESJS`: Prohibited CSS (`@import`, `expression()`, `url()`) rejected `400`; unsafe HTML stripped; `rel="noopener noreferrer"` enforced on stored read-back.
-- `SEC-05-B-PUCK`: Excessive nesting (`>12`), prototype-pollution keys (`__proto__`), and oversized (`>450KB`) payloads rejected `400`; valid Puck read-back preserves independent schema.
-- `SEC-06-A-HEADERS`: Records exact Express runtime security headers and CORS posture on `/api/health` and `/`.
-- `SEC-07-A-SUPPLY-CHAIN`: Captures read-only `npm audit --omit=dev --json` severity and direct/transitive counts.
-- `SEC-08-A-LOGS`: Captures runtime logs & HTTP error bodies using synthetic tokens/PII/DB failures and verifies zero leakage.
+| Group ID | Domain | What Is Verified | Status |
+| --- | --- | --- | --- |
+| `SEC-01-B-ALL` | `SEC-01` | Transient Auth outage returns `503` across `POST /api/partner-requests`, `GET /api/my-requests`, and all 7 `/api/page-builder/**` routes | Automated |
+| `SEC-02-B-SPOOF` | `SEC-02` | Body/query spoofing (`ownerId`, `userId`, `admin: true`) ignored; non-admin gets `403` on `GET /api/admin/me` and **all 7** Page Builder routes/methods individually | Automated |
+| `SEC-04-A-CONTRACTS` | `SEC-04` | Malformed JSON (`400`) & oversized JSON (`413`) match `{ error: 'Invalid request.' }`; route-level `400` asserts own safe endpoint contracts | Automated |
+| `SEC-05-A-GRAPESJS` | `SEC-05` | Prohibited CSS (`@import`, `expression()`, `url()`) rejected `400`; unsafe HTML stripped; `rel="noopener noreferrer"` enforced on stored read-back | Automated (browser render `NOT YET TESTED`) |
+| `SEC-05-B-PUCK` | `SEC-05` | Excessive nesting (`>12`), prototype-pollution keys (`__proto__`), and oversized (`>450KB`) payloads rejected `400`; valid Puck read-back keeps independent schema | Automated (browser render `NOT YET TESTED`) |
+| `SEC-06-A-HEADERS` | `SEC-06` | Asserts `x-powered-by` absent; records missing defense-in-depth headers & `Access-Control-Allow-Origin` on tested `GET /api/health` and `GET /` with `Origin: https://evil.example` | **Observation-only** (not broader header/CORS compliance) |
+| `SEC-07-A-SUPPLY-CHAIN` | `SEC-07` | Strict read-only `npm audit --omit=dev --json` parser (fails on CLI/network/JSON errors; zero false-zero PASS); records direct vs transitive counts | Automated |
+| `SEC-08-A-LOGS` | `SEC-08` | Checks captured logs **and** HTTP error bodies for zero synthetic ID tokens, `Bearer`/`Authorization`, PII email/phone/message, `SECRET_DB_INTERNAL_ERR`, and stack traces | Automated (scoped to tested synthetic routes) |
 
 ## Findings Register (Separated by Classification)
 
 ### Verified Findings / Hardening Candidates (Separate Remediation PRs Required)
-- **`SEC-09` (Medium, Local Runtime Verified):** `server/app.js` disables `x-powered-by` but does not set `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Strict-Transport-Security`, `Referrer-Policy`, or `Permissions-Policy`.
+- **`SEC-09` (Low–Medium defense-in-depth candidate, Local Runtime Verified):** `server/app.js` disables `x-powered-by` but omits `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Strict-Transport-Security`, `Referrer-Policy`, and `Permissions-Policy` on tested `GET /api/health` and `GET /` responses. *Context:* absence reduces defense-in-depth against MIME-sniffing, clickjacking, and XSS escalation; no standalone exploit is claimed without a separate injection vector.
 - **`SEC-01-CI` / `SEC-07-CI` (Medium, Static Source Verified on `ccb5ef55`):** Baseline `.github/workflows/page-builder-validation.yml` has `permissions: contents: write` and auto-commits `package-lock.json`; `quality.yml` uses unpinned `@v4` tags. *(Addressed in unmerged Draft PR #20.)*
 - **`SEC-05-HYGIENE` (Low, Static Source Verified):** `.gcloudignore` does not exclude `docs/`, `scripts/`, `test/`, or emulator JSON configs.
 - **`OBS-API-03` (Low–Medium, QE-002 Verified):** `rate-limit.js` hashes `${ip}:${req.baseUrl}${req.path}`, fragmenting counters per `:slug`/`:version`.
@@ -40,7 +44,7 @@
 - **`OBS-API-04` (QE-002):** `restoreVersion` returns `400` on engine mismatch vs `409` on save/publish.
 - **`OBS-API-05` (QE-002):** `400` malformed JSON and `413` oversized JSON share `{ error: 'Invalid request.' }`.
 - **`SEC-04-CONFIG`:** `firebase-applet-config.json` holds public Web SDK config (not a private key); requires GCP referrer restrictions.
-- **`SEC-11-CORS`:** No CORS middleware configured (safe same-origin default).
+- **`SEC-11-CORS`:** `access-control-allow-origin` absent on tested `GET /api/health` and `GET /` with `Origin: https://evil.example` (does not infer untested routes/methods).
 
 ### Hypotheses / Not Yet Assessed
 - Production Cloud Run runtime Node version, IAM least-privilege roles, proxy trust chain, API key restrictions, and cross-origin frontend topology.
