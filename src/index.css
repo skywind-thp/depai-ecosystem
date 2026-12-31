@@ -65,7 +65,7 @@
 .nav-link-active { border-color: rgba(93,214,193,.18); background: rgba(93,214,193,.09); color: #a8f1e4; }
 .nav-link-mobile { width: 100%; justify-content: flex-start; padding: 12px; font-size: 13px; }
 .language-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--color-line); border-radius: 999px; background: rgba(255,255,255,.035); }
-.language-switch button { min-width: 34px; border-radius: 999px; padding: 5px 8px; color: #8193a5; font: 600 10px var(--font-mono); }
+.language-switch button { min-width: 34px; min-height: 24px; border-radius: 999px; padding: 5px 8px; color: #8193a5; font: 600 10px var(--font-mono); }
 .language-switch button:hover { color: #e2e8f0; }
 .language-switch button.language-active { background: rgba(93,214,193,.18); color: #a8f1e4; }
 .icon-button {

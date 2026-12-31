@@ -204,9 +204,9 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
       <header className="border-b border-cyan-500/25 bg-[#040b18] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="font-mono text-xs sm:text-sm font-bold text-cyan-300">
+          <h1 className="font-mono text-xs sm:text-sm font-bold text-cyan-300">
             THIENPHONG [DePAI_OS] <span className="text-slate-400 font-normal">SIMULATION BUILD</span>
-          </span>
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">

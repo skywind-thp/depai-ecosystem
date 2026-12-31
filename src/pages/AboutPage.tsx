@@ -55,7 +55,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">\n      <DataNotice />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
+      <DataNotice />
       {/* Hero */}
       <section className="grid lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
@@ -249,7 +250,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
             Liên Hệ &amp; Tư Vấn Kỹ Thuật Trực Tiếp
           </h2>
           {submittedTicket ? (
-            <div className="p-5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 space-y-2">
+            <div role="status" aria-live="polite" aria-atomic="true" className="p-5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 space-y-2">
               <div className="flex items-center gap-2 text-emerald-300 font-semibold">
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Đã tiếp nhận yêu cầu thành công!</span>

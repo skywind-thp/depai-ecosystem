@@ -397,14 +397,16 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
                       <p className="leading-relaxed">{faq.a}</p>
                       <div className="flex flex-wrap gap-4 pt-1 text-xs font-mono">
                         <button
+                          type="button"
                           onClick={() => navigate('/tech')}
-                          className="text-cyan-400 hover:underline cursor-pointer"
+                          className="inline-flex min-h-[24px] items-center text-cyan-400 hover:underline cursor-pointer"
                         >
                           Xem Tài Liệu Kỹ Thuật L1 →
                         </button>
                         <button
+                          type="button"
                           onClick={() => navigate('/about')}
-                          className="text-emerald-400 hover:underline cursor-pointer"
+                          className="inline-flex min-h-[24px] items-center text-emerald-400 hover:underline cursor-pointer"
                         >
                           Liên Hệ Tư Vấn Trực Tiếp →
                         </button>

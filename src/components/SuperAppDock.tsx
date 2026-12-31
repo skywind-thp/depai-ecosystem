@@ -29,7 +29,7 @@ export const SuperAppDock: React.FC<SuperAppDockProps> = ({ route, navigate, ope
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="quick-dock" aria-label="Truy cập nhanh">
+    <nav className="quick-dock" aria-label="Truy cập nhanh">
       {collapsed ? (
         <button type="button" onClick={() => setCollapsed(false)} className="dock-expand" aria-label="Mở thanh truy cập nhanh">
           <ChevronUp className="h-4 w-4" /> <span>Truy cập nhanh</span>
@@ -48,6 +48,6 @@ export const SuperAppDock: React.FC<SuperAppDockProps> = ({ route, navigate, ope
           <button type="button" onClick={() => setCollapsed(true)} className="dock-collapse" title="Thu gọn" aria-label="Thu gọn thanh truy cập nhanh"><ChevronDown className="h-4 w-4" /></button>
         </div>
       )}
-    </div>
+    </nav>
   );
 };

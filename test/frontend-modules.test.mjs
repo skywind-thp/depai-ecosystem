@@ -181,3 +181,29 @@ test('FE-005: existing backend API paths remain unchanged in frontend callers', 
   assert.match(builderPage, /\/api\/page-builder\/preview/);
   assert.match(publishedPage, /\/api\/public\/pages\//);
 });
+
+test('Phase 4.6 regression: puckConfig registers CoreRoute for trusted core route slots', () => {
+  const puckSchema = fs.readFileSync(path.join(srcRoot, 'features/page-builder/puck/schema.tsx'), 'utf8');
+  assert.match(puckSchema, /\bCoreRoute:\s*\{/);
+  assert.match(puckSchema, /<CoreRouteSlot route=\{route\} \/>/);
+});
+
+test('Phase 4.6 regression: AboutPage has no stray literal newline and SuperAppDock uses nav landmark', () => {
+  const aboutPage = fs.readFileSync(path.join(srcRoot, 'pages/AboutPage.tsx'), 'utf8');
+  assert.doesNotMatch(aboutPage, />\\n\s*<DataNotice/);
+  const dock = fs.readFileSync(path.join(srcRoot, 'components/SuperAppDock.tsx'), 'utf8');
+  assert.match(dock, /<nav[^>]*aria-label="Truy cập nhanh"/);
+  const navbar = fs.readFileSync(path.join(srcRoot, 'components/Navbar.tsx'), 'utf8');
+  assert.match(navbar, /id="mobile-navigation" hidden=\{!mobileOpen\}/);
+  const componentsCss = fs.readFileSync(path.join(srcRoot, 'design-system/components/components.css'), 'utf8');
+  assert.doesNotMatch(componentsCss, /\.ds-field__control:focus\s*\{[^}]*outline:\s*none/);
+});
+
+test('A11Y-001 & A11Y-003 regression: contact confirmation has live region and command dialog recovers outside focus', () => {
+  const aboutPage = fs.readFileSync(path.join(srcRoot, 'pages/AboutPage.tsx'), 'utf8');
+  assert.match(aboutPage, /role="status"\s+aria-live="polite"\s+aria-atomic="true"/);
+
+  const globalModals = fs.readFileSync(path.join(srcRoot, 'components/GlobalModals.tsx'), 'utf8');
+  assert.match(globalModals, /getClientRects\(\)\.length > 0/);
+  assert.match(globalModals, /!dialogRef\.current\.contains\(active\)/);
+});

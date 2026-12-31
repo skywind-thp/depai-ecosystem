@@ -1,0 +1,69 @@
+{
+  "baseUrl": "http://127.0.0.1:40791",
+  "environment": "Firebase Auth Emulator (127.0.0.1:9099) + Firestore Emulator (127.0.0.1:8080) + real Express server + Google Chrome",
+  "scenarios": {
+    "1_unauthenticated": {
+      "builderUiDenied": true,
+      "apiAdminMeStatus": 401,
+      "apiPagesStatus": 401,
+      "pass": true
+    },
+    "2_authenticated_non_admin": {
+      "adminUiDenied": true,
+      "builderUiDenied": true,
+      "apiAdminMeStatus": 403,
+      "apiPagesStatus": 403,
+      "apiSaveStatus": 403,
+      "pass": true
+    },
+    "3_authenticated_admin": {
+      "adminUiAllowed": true,
+      "builderUiLoaded": true,
+      "pass": true
+    },
+    "4a_puck_lifecycle": {
+      "saveDraftV1": true,
+      "preview": true,
+      "publishV2": true,
+      "saveDraftV3": true,
+      "grapesButtonLocked": true,
+      "reopenWithHistory": true,
+      "restoreAsNewDraft": true,
+      "pass": true
+    },
+    "4b_grapesjs_lifecycle": {
+      "saveDraftV1": true,
+      "previewSanitizedIframe": true,
+      "publishV2": true,
+      "puckButtonLocked": true,
+      "reopenWithHistory": true,
+      "restoreAsNewDraft": true,
+      "pass": true
+    },
+    "5_engine_isolation": {
+      "puckSavedAsGrapesStatus": 409,
+      "grapesSavedAsPuckStatus": 409,
+      "pass": true
+    },
+    "6_public_published_only": {
+      "draftCreatedStatus": 200,
+      "draftOnlyPublicStatus": 404,
+      "puckPublicStatus": 200,
+      "puckPublicTitleIsV2Published": true,
+      "puckPublicRendered": true,
+      "grapesPublicStatus": 200,
+      "grapesPublicTitleIsV2Published": true,
+      "grapesPublicIframeRendered": true,
+      "pass": true
+    }
+  },
+  "pageErrors": [],
+  "screenshots": [
+    "docs/ui/evidence/def-008-nonadmin-denied.png",
+    "docs/ui/evidence/def-008-admin-builder-puck.png",
+    "docs/ui/evidence/def-008-admin-builder-grapesjs.png",
+    "docs/ui/evidence/def-008-published-puck.png",
+    "docs/ui/evidence/def-008-published-grapesjs.png"
+  ],
+  "allPass": true
+}

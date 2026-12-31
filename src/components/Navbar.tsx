@@ -91,21 +91,19 @@ export const Navbar: React.FC<NavbarProps> = ({ route, navigate, lang, setLang }
         </div>
       </div>
 
-      {mobileOpen && (
-        <div id="mobile-navigation" className="border-t border-white/10 bg-slate-950/95 px-4 pb-4 pt-3 shadow-2xl backdrop-blur-xl xl:hidden">
-          <nav aria-label="Điều hướng di động" className="mx-auto grid max-w-[1440px] gap-1">
-            {renderLinks(true)}
-            <button type="button" onClick={() => go('/partner')} className={`nav-link nav-link-mobile ${route === '/partner' ? 'nav-link-active' : ''}`}>Đối tác</button>
-            <button type="button" onClick={() => go('/admin')} className={`nav-link nav-link-mobile ${route === '/admin' ? 'nav-link-active' : ''}`}>Quản trị</button>
-            {user ? (
-              <button type="button" onClick={() => { setMobileOpen(false); void logout(); }} className="nav-link nav-link-mobile mt-2 justify-start text-rose-300"><LogOut className="mr-2 h-4 w-4" /> Đăng xuất</button>
-            ) : (
-              <button type="button" onClick={() => { setMobileOpen(false); void signInWithGoogle(); }} disabled={loading} className="button-primary mt-2 w-full"><LogIn className="h-4 w-4" /> Đăng nhập</button>
-            )}
-            <button type="button" onClick={() => go('/admin')} className="mt-2 flex items-center gap-1 text-left text-xs text-slate-500 hover:text-teal-300">Cổng quản trị <ArrowUpRight className="h-3 w-3" /></button>
-          </nav>
-        </div>
-      )}
+      <div id="mobile-navigation" hidden={!mobileOpen} className="border-t border-white/10 bg-slate-950/95 px-4 pb-4 pt-3 shadow-2xl backdrop-blur-xl xl:hidden">
+        <nav aria-label="Điều hướng di động" className="mx-auto grid max-w-[1440px] gap-1">
+          {renderLinks(true)}
+          <button type="button" onClick={() => go('/partner')} className={`nav-link nav-link-mobile ${route === '/partner' ? 'nav-link-active' : ''}`}>Đối tác</button>
+          <button type="button" onClick={() => go('/admin')} className={`nav-link nav-link-mobile ${route === '/admin' ? 'nav-link-active' : ''}`}>Quản trị</button>
+          {user ? (
+            <button type="button" onClick={() => { setMobileOpen(false); void logout(); }} className="nav-link nav-link-mobile mt-2 justify-start text-rose-300"><LogOut className="mr-2 h-4 w-4" /> Đăng xuất</button>
+          ) : (
+            <button type="button" onClick={() => { setMobileOpen(false); void signInWithGoogle(); }} disabled={loading} className="button-primary mt-2 w-full"><LogIn className="h-4 w-4" /> Đăng nhập</button>
+          )}
+          <button type="button" onClick={() => go('/admin')} className="mt-2 flex items-center gap-1 text-left text-xs text-slate-500 hover:text-teal-300">Cổng quản trị <ArrowUpRight className="h-3 w-3" /></button>
+        </nav>
+      </div>
     </header>
   );
 };
