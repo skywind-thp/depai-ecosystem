@@ -1,0 +1,724 @@
+import assert from 'node:assert/strict';
+import { execSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { initializeApp as initAdminApp, deleteApp as deleteAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import { createApp } from '../server/app.js';
+
+const rootDir = process.cwd();
+const evidenceDir = path.join(rootDir, 'docs', 'security', 'evidence');
+fs.mkdirSync(evidenceDir, { recursive: true });
+
+// Isolated synthetic demo-* project ID and dedicated loopback ports (never touches production).
+const DEMO_PROJECT_ID = 'demo-depai-qe-004';
+const AUTH_HOST = '127.0.0.1';
+const AUTH_PORT = 9299;
+const FIRESTORE_HOST = '127.0.0.1';
+const FIRESTORE_PORT = 8280;
+const BASELINE_SHA = 'ccb5ef559a6a84db487c79254b7b0f2032d08690';
+
+process.env.FIREBASE_AUTH_EMULATOR_HOST = `${AUTH_HOST}:${AUTH_PORT}`;
+process.env.FIRESTORE_EMULATOR_HOST = `${FIRESTORE_HOST}:${FIRESTORE_PORT}`;
+
+function isProcessGroupAlive(pid) {
+  if (!pid || pid <= 0) return false;
+  if (process.platform === 'win32') {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (err) {
+      return err?.code !== 'ESRCH';
+    }
+  }
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code !== 'ESRCH';
+  }
+}
+
+function isPortOpen(port, host = '127.0.0.1', timeoutMs = 400) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    let settled = false;
+    const done = (open) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(open);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+    socket.connect(port, host);
+  });
+}
+
+async function waitForPortsClosed(ports, host = '127.0.0.1', timeoutMs = 5000, pollMs = 100) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const states = await Promise.all(ports.map((p) => isPortOpen(p, host)));
+    if (states.every((open) => !open)) return { allClosed: true, openPorts: [] };
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+  const finalStates = await Promise.all(
+    ports.map(async (p) => ({ port: p, open: await isPortOpen(p, host) })),
+  );
+  const openPorts = finalStates.filter((s) => s.open).map((s) => s.port);
+  return { allClosed: openPorts.length === 0, openPorts };
+}
+
+async function waitForPort(url, proc, timeoutMs = 60000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (proc && proc.exitCode !== null) {
+      throw new Error(`Emulator exited early (${proc.exitCode}) while waiting for ${url}`);
+    }
+    try {
+      await fetch(url);
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+async function terminateProcessGroup(proc, graceMs = 4000, forceWaitMs = 2000) {
+  const pgid = proc?.pid ?? null;
+  const directChildAlreadyExited = proc?.exitCode !== null && proc?.exitCode !== undefined;
+  if (!pgid) {
+    return { pgid: null, directChildAlreadyExited, groupAliveAfterCleanup: false, escalatedToSigkill: false };
+  }
+  if (process.platform === 'win32') {
+    await new Promise((resolve) => {
+      const k = spawn('taskkill', ['/PID', String(pgid), '/T', '/F'], { stdio: 'ignore' });
+      k.once('exit', resolve);
+      k.once('error', resolve);
+    });
+    return { pgid, directChildAlreadyExited, groupAliveAfterCleanup: isProcessGroupAlive(pgid), escalatedToSigkill: true };
+  }
+  try {
+    process.kill(-pgid, 'SIGTERM');
+  } catch (err) {
+    if (err?.code === 'ESRCH') {
+      return { pgid, directChildAlreadyExited, groupAliveAfterCleanup: false, escalatedToSigkill: false };
+    }
+  }
+  const waitGone = async (ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (!isProcessGroupAlive(pgid)) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return !isProcessGroupAlive(pgid);
+  };
+  let gone = await waitGone(graceMs);
+  let escalatedToSigkill = false;
+  if (!gone) {
+    escalatedToSigkill = true;
+    try { process.kill(-pgid, 'SIGKILL'); } catch {}
+    gone = await waitGone(forceWaitMs);
+  }
+  return { pgid, directChildAlreadyExited, groupAliveAfterCleanup: !gone, escalatedToSigkill };
+}
+
+async function startServer(app) {
+  return new Promise((resolve, reject) => {
+    const server = app.listen(0, '127.0.0.1', () => {
+      resolve({ server, baseUrl: `http://127.0.0.1:${server.address().port}` });
+    });
+    server.once('error', reject);
+  });
+}
+
+async function closeServer(server) {
+  if (!server) return;
+  await new Promise((resolve) => server.close(() => resolve()));
+}
+
+async function exchangeCustomToken(customToken) {
+  const url = `http://${AUTH_HOST}:${AUTH_PORT}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=demo-api-key`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: customToken, returnSecureToken: true }),
+  });
+  const body = await res.json();
+  if (!res.ok || !body.idToken) {
+    throw new Error(`Token exchange failed: HTTP ${res.status}`);
+  }
+  return body.idToken;
+}
+
+async function httpJson(url, { method = 'GET', headers = {}, body = undefined, rawBody = undefined } = {}) {
+  const finalHeaders = { ...headers };
+  let payload;
+  if (rawBody !== undefined) {
+    payload = rawBody;
+    if (!finalHeaders['content-type']) finalHeaders['content-type'] = 'application/json';
+  } else if (body !== undefined) {
+    payload = JSON.stringify(body);
+    finalHeaders['content-type'] = 'application/json';
+  }
+  const res = await fetch(url, { method, headers: finalHeaders, body: payload });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch {}
+  return { status: res.status, headers: res.headers, json, text };
+}
+
+function makeFakeDistDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qe004-dist-'));
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><html><body>QE-004</body></html>');
+  return dir;
+}
+
+function buildDeepObject(depth) {
+  let obj = { leaf: 'ok' };
+  for (let i = 0; i < depth; i++) {
+    obj = { nested: obj };
+  }
+  return obj;
+}
+
+async function main() {
+  console.log(`[QE-004] Starting isolated Auth (${AUTH_PORT}) + Firestore (${FIRESTORE_PORT}) Emulators (project=${DEMO_PROJECT_ID})...`);
+  const emulatorProc = spawn(
+    'npx',
+    [
+      '-y',
+      'firebase-tools@14',
+      'emulators:start',
+      '--config',
+      'firebase.security-emulator.json',
+      '--project',
+      DEMO_PROJECT_ID,
+      '--only',
+      'auth,firestore',
+    ],
+    { cwd: rootDir, stdio: 'inherit', detached: true },
+  );
+
+  const distDir = makeFakeDistDir();
+  const servers = [];
+  const testCases = [];
+  const capturedLogs = [];
+  const captureLogger = {
+    log: (...args) => capturedLogs.push(args.map(String).join(' ')),
+    info: (...args) => capturedLogs.push(args.map(String).join(' ')),
+    warn: (...args) => capturedLogs.push(args.map(String).join(' ')),
+    error: (...args) => capturedLogs.push(args.map(String).join(' ')),
+  };
+
+  let adminApp = null;
+  let cleanedUp = false;
+  let cleanupSummary = null;
+  let headersObserved = null;
+  let supplyChainAudit = null;
+
+  const cleanup = async () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    await Promise.allSettled(servers.map((s) => closeServer(s)));
+    if (adminApp) await deleteAdminApp(adminApp).catch(() => {});
+    const teardown = await terminateProcessGroup(emulatorProc);
+    const portCheck = await waitForPortsClosed([AUTH_PORT, FIRESTORE_PORT], AUTH_HOST, 5000);
+    cleanupSummary = { ...teardown, portsClosed: portCheck.allClosed, openPorts: portCheck.openPorts };
+    console.log(
+      `[QE-004] Cleanup complete: pgid=${teardown.pgid} directExited=${teardown.directChildAlreadyExited} groupAlive=${teardown.groupAliveAfterCleanup} sigkill=${teardown.escalatedToSigkill} portsClosed=${portCheck.allClosed}`,
+    );
+    fs.rmSync(distDir, { recursive: true, force: true });
+    for (const f of ['firestore-debug.log', 'firebase-debug.log', 'ui-debug.log']) {
+      fs.rmSync(path.join(rootDir, f), { force: true });
+    }
+  };
+
+  const onSignal = (signal) => {
+    const code = signal === 'SIGTERM' ? 143 : 130;
+    cleanup().finally(() => process.exit(code));
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
+  async function runCase(meta, fn) {
+    let status = 'PASS';
+    let actualResult = null;
+    let error = null;
+    try {
+      actualResult = await fn();
+    } catch (err) {
+      status = 'FAIL';
+      error = err?.message || String(err);
+    }
+    testCases.push({
+      id: meta.id,
+      domain: meta.domain,
+      objective: meta.objective,
+      preconditions: meta.preconditions || 'Local Express + isolated Auth/Firestore Emulators',
+      environment: meta.environment || `${DEMO_PROJECT_ID} (127.0.0.1:${AUTH_PORT}/${FIRESTORE_PORT})`,
+      expectedResult: meta.expectedResult,
+      actualResult,
+      status,
+      error,
+    });
+    console.log(`[${status}] ${meta.id} (${meta.domain}): ${meta.objective}`);
+  }
+
+  try {
+    await waitForPort(`http://${AUTH_HOST}:${AUTH_PORT}/`, emulatorProc);
+    await waitForPort(`http://${FIRESTORE_HOST}:${FIRESTORE_PORT}/`, emulatorProc);
+    console.log('[QE-004] Emulators ready.');
+
+    adminApp = initAdminApp({ projectId: DEMO_PROJECT_ID }, `qe004-admin-${Date.now()}`);
+    const adminAuth = getAdminAuth(adminApp);
+    const adminDb = getAdminFirestore(adminApp);
+
+    const users = [
+      { uid: 'qe4-alice', email: 'alice@depai.test', emailVerified: true, displayName: 'Alice' },
+      { uid: 'qe4-bob', email: 'bob@depai.test', emailVerified: true, displayName: 'Bob' },
+      { uid: 'qe4-admin', email: 'admin@depai.test', emailVerified: true, displayName: 'Admin' },
+    ];
+    for (const u of users) {
+      try { await adminAuth.deleteUser(u.uid); } catch {}
+      try {
+        const byEmail = await adminAuth.getUserByEmail(u.email);
+        await adminAuth.deleteUser(byEmail.uid);
+      } catch {}
+      await adminAuth.createUser(u);
+    }
+    await adminAuth.setCustomUserClaims('qe4-admin', { admin: true });
+
+    const aliceToken = await exchangeCustomToken(
+      await adminAuth.createCustomToken('qe4-alice', { email: 'alice@depai.test', email_verified: true }),
+    );
+    const bobToken = await exchangeCustomToken(
+      await adminAuth.createCustomToken('qe4-bob', { email: 'bob@depai.test', email_verified: true }),
+    );
+    const adminToken = await exchangeCustomToken(
+      await adminAuth.createCustomToken('qe4-admin', { email: 'admin@depai.test', email_verified: true, admin: true }),
+    );
+    const bearer = (t) => ({ Authorization: `Bearer ${t}` });
+
+    let clockMs = Date.parse('2027-01-01T00:00:00.000Z');
+    const advanceClock = (ms) => { clockMs += ms; };
+
+    const primary = await startServer(
+      createApp({
+        adminDb,
+        adminAuth,
+        distDir,
+        trustProxy: false,
+        isProduction: true,
+        now: () => clockMs,
+        logger: captureLogger,
+      }),
+    );
+    servers.push(primary.server);
+
+    const authOutage = await startServer(
+      createApp({
+        adminDb,
+        adminAuth: {
+          verifyIdToken: async () => {
+            const e = new Error('Simulated Auth outage');
+            e.code = 'auth/unavailable';
+            throw e;
+          },
+        },
+        distDir,
+        trustProxy: false,
+        isProduction: true,
+        now: () => clockMs,
+        logger: captureLogger,
+      }),
+    );
+    servers.push(authOutage.server);
+
+    const failingDb = {
+      collection: (name) => {
+        if (name === '_api_rate_limits') return adminDb.collection(name);
+        return {
+          doc: () => ({
+            create: async () => { throw new Error('SECRET_DB_INTERNAL_ERR'); },
+            get: async () => { throw new Error('SECRET_DB_INTERNAL_ERR'); },
+          }),
+          add: async () => { throw new Error('SECRET_DB_INTERNAL_ERR'); },
+          where: () => ({ limit: () => ({ get: async () => { throw new Error('SECRET_DB_INTERNAL_ERR'); } }) }),
+        };
+      },
+      runTransaction: async (fn) => adminDb.runTransaction(fn),
+    };
+    const dbFail = await startServer(
+      createApp({
+        adminDb: failingDb,
+        adminAuth,
+        distDir,
+        trustProxy: false,
+        isProduction: true,
+        now: () => clockMs,
+        logger: captureLogger,
+      }),
+    );
+    servers.push(dbFail.server);
+
+    // ===================== SEC-01-B: Remaining routes Auth outage =====================
+    await runCase(
+      {
+        id: 'SEC-01-B-ALL',
+        domain: 'SEC-01',
+        objective: 'Transient Auth outage returns 503 across partner-requests, my-requests, and all 7 Page Builder routes',
+        environment: 'Local Express + fault-injection mock (auth/unavailable)',
+        expectedResult: 'HTTP 503 on every protected route (never 401/403/anonymous)',
+      },
+      async () => {
+        const routes = [
+          ['POST', '/api/partner-requests', { nodeId: 'HL-NODE-01' }],
+          ['GET', '/api/my-requests'],
+          ['GET', '/api/page-builder/pages'],
+          ['GET', '/api/page-builder/pages/test-slug'],
+          ['POST', '/api/page-builder/preview', {}],
+          ['POST', '/api/page-builder/pages/test-slug/save', {}],
+          ['POST', '/api/page-builder/pages/test-slug/publish', {}],
+          ['GET', '/api/page-builder/pages/test-slug/versions'],
+          ['POST', '/api/page-builder/pages/test-slug/restore/1', {}],
+        ];
+        const statuses = [];
+        for (const [method, urlPath, body] of routes) {
+          const r = await httpJson(`${authOutage.baseUrl}${urlPath}`, {
+            method,
+            headers: bearer(adminToken),
+            body,
+          });
+          assert.equal(r.status, 503, `Expected 503 for ${method} ${urlPath}, got ${r.status}`);
+          statuses.push({ route: `${method} ${urlPath}`, status: r.status });
+        }
+        return statuses;
+      },
+    );
+
+    // ===================== SEC-02-B: Spoofing & IDOR =====================
+    advanceClock(120_000);
+    await runCase(
+      {
+        id: 'SEC-02-B-SPOOF',
+        domain: 'SEC-02',
+        objective: 'Body/query spoofing of ownerId, userId, and admin flag is ignored on partner-requests, my-requests, and Page Builder',
+        expectedResult: 'ownerId derived from verified token; query ownerId ignored for Bob; non-admin with admin:true in body gets 403',
+      },
+      async () => {
+        const pr = await httpJson(`${primary.baseUrl}/api/partner-requests`, {
+          method: 'POST',
+          headers: bearer(aliceToken),
+          body: { nodeId: 'HL-SEC-01', ownerId: 'qe4-admin', userId: 'qe4-admin', admin: true },
+        });
+        assert.equal(pr.status, 201);
+        assert.equal(pr.json.ownerId, 'qe4-alice');
+
+        const bobIdor = await httpJson(`${primary.baseUrl}/api/my-requests?ownerId=qe4-alice&userId=qe4-alice`, {
+          headers: bearer(bobToken),
+        });
+        assert.equal(bobIdor.status, 200);
+        assert.deepEqual(bobIdor.json.tickets, []);
+        assert.deepEqual(bobIdor.json.partnerRequests, []);
+
+        const esc = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-esc/save`, {
+          method: 'POST',
+          headers: bearer(aliceToken),
+          body: { title: 'Esc', engine: 'puck', data: { content: [], root: {} }, admin: true, role: 'admin' },
+        });
+        assert.equal(esc.status, 403);
+        return { partnerOwnerId: pr.json.ownerId, bobCount: bobIdor.json.partnerRequests.length, escalationStatus: esc.status };
+      },
+    );
+
+    // ===================== SEC-04-A: Per-route 400 validation contracts =====================
+    advanceClock(120_000);
+    await runCase(
+      {
+        id: 'SEC-04-A-CONTRACTS',
+        domain: 'SEC-04',
+        objective: 'Malformed/oversized JSON return exact generic body; route-level 400 returns safe endpoint-specific contract',
+        expectedResult: '400/413 parser errors match { error: "Invalid request." }; route 400 errors match documented safe messages without leaks',
+      },
+      async () => {
+        const rMalformed = await httpJson(`${primary.baseUrl}/api/contact`, { method: 'POST', rawBody: '{bad' });
+        const rOversized = await httpJson(`${primary.baseUrl}/api/contact`, {
+          method: 'POST',
+          rawBody: JSON.stringify({ message: 'x'.repeat(1024 * 1024 + 2048) }),
+        });
+        const rContact = await httpJson(`${primary.baseUrl}/api/contact`, {
+          method: 'POST',
+          body: { name: 'A', email: 'not-email', message: 'hi' },
+        });
+        const rPartner = await httpJson(`${primary.baseUrl}/api/partner-requests`, {
+          method: 'POST',
+          headers: bearer(aliceToken),
+          body: { nodeId: 'INVALID/NODE' },
+        });
+        const rSlug = await httpJson(`${primary.baseUrl}/api/public/pages/INVALID_SLUG!`);
+
+        assert.equal(rMalformed.status, 400);
+        assert.deepEqual(rMalformed.json, { error: 'Invalid request.' });
+        assert.equal(rOversized.status, 413);
+        assert.deepEqual(rOversized.json, { error: 'Invalid request.' });
+        assert.equal(rContact.status, 400);
+        assert.equal(rContact.json.error, 'Please provide a valid name, email and message.');
+        assert.equal(rPartner.status, 400);
+        assert.equal(rPartner.json.error, 'Invalid Node ID.');
+        assert.equal(rSlug.status, 400);
+        assert.equal(rSlug.json.error, 'Invalid page slug.');
+        return {
+          malformed400: rMalformed.json,
+          oversized413: rOversized.json,
+          contact400: rContact.json,
+          partner400: rPartner.json,
+          slug400: rSlug.json,
+        };
+      },
+    );
+
+    // ===================== SEC-05-A: GrapesJS sanitize vs reject + stored read-back =====================
+    advanceClock(120_000);
+    await runCase(
+      {
+        id: 'SEC-05-A-GRAPESJS',
+        domain: 'SEC-05',
+        objective: 'GrapesJS rejects prohibited CSS (400), sanitizes unsafe HTML, and enforces invariant on persisted read-back',
+        expectedResult: 'CSS @import/expression()/url() rejected 400; script/onclick/javascript:/protocol-relative stripped; rel="noopener noreferrer" enforced on stored read-back',
+      },
+      async () => {
+        for (const badCss of ['@import url(https://evil.test/x.css);', 'div{width:expression(alert(1))}', 'div{background:url(https://evil.test/a.png)}']) {
+          const r = await httpJson(`${primary.baseUrl}/api/page-builder/preview`, {
+            method: 'POST',
+            headers: bearer(adminToken),
+            body: { slug: 'sec-g-bad', title: 'Bad CSS', engine: 'grapesjs', html: '<p>ok</p>', css: badCss },
+          });
+          assert.equal(r.status, 400, `Expected 400 for prohibited CSS: ${badCss}`);
+        }
+
+        const dirtyHtml = '<section><h1 onclick="alert(1)">Title</h1><script>alert(2)</script><a href="javascript:alert(3)" target="_blank">BadLink</a><img src="//evil.test/tracker.png" alt="x"><a href="https://example.com" target="_blank">Safe</a></section>';
+        const pub = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-grapes-stored/publish`, {
+          method: 'POST',
+          headers: bearer(adminToken),
+          body: { slug: 'sec-grapes-stored', title: 'Sec Grapes', engine: 'grapesjs', html: dirtyHtml, css: 'h1 { color: #112233; }' },
+        });
+        assert.equal(pub.status, 200);
+
+        const adminRead = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-grapes-stored`, { headers: bearer(adminToken) });
+        const publicRead = await httpJson(`${primary.baseUrl}/api/public/pages/sec-grapes-stored`);
+        assert.equal(adminRead.status, 200);
+        assert.equal(publicRead.status, 200);
+        const storedHtml = publicRead.json.page.content.html;
+        assert.equal(/<script|onclick=|javascript:|\/\/evil\.test/i.test(storedHtml), false, `Unsafe HTML persisted: ${storedHtml}`);
+        assert.equal(storedHtml.includes('rel="noopener noreferrer"'), true, `Missing rel="noopener noreferrer" in: ${storedHtml}`);
+        return { storedHtml };
+      },
+    );
+
+    // ===================== SEC-05-B: Puck schema security + stored read-back =====================
+    advanceClock(120_000);
+    await runCase(
+      {
+        id: 'SEC-05-B-PUCK',
+        domain: 'SEC-05',
+        objective: 'Puck rejects excessive nesting (>12), prototype-pollution keys, and >450KB payloads; stored read-back keeps independent schema',
+        expectedResult: 'All invalid Puck schemas rejected 400; valid Puck page read back with engine==="puck" and no html/css fields',
+      },
+      async () => {
+        const rDeep = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-puck-deep/save`, {
+          method: 'POST',
+          headers: bearer(adminToken),
+          body: { title: 'Deep', engine: 'puck', data: { content: [buildDeepObject(14)], root: {} } },
+        });
+        const protoRaw = JSON.stringify({ title: 'Proto', engine: 'puck', data: { content: [], root: {} } }).replace('"root":{}', '"root":{"__proto__":{"polluted":true}}');
+        const rProto = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-puck-proto/save`, {
+          method: 'POST',
+          headers: bearer(adminToken),
+          rawBody: protoRaw,
+        });
+        const rBig = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-puck-big/save`, {
+          method: 'POST',
+          headers: bearer(adminToken),
+          body: { title: 'Big', engine: 'puck', data: { content: Array.from({ length: 50 }, (_, i) => ({ type: 'T', props: { id: String(i), text: 'a'.repeat(10000) } })), root: {} } },
+        });
+        assert.equal(rDeep.status, 400);
+        assert.equal(rProto.status, 400);
+        assert.equal(rBig.status, 400);
+
+        const rValid = await httpJson(`${primary.baseUrl}/api/page-builder/pages/sec-puck-ok/publish`, {
+          method: 'POST',
+          headers: bearer(adminToken),
+          body: { title: 'Valid Puck', engine: 'puck', data: { content: [{ type: 'Hero', props: { id: 'h1', title: 'Safe' } }], root: { props: {} } } },
+        });
+        assert.equal(rValid.status, 200);
+        const pubRead = await httpJson(`${primary.baseUrl}/api/public/pages/sec-puck-ok`);
+        assert.equal(pubRead.status, 200);
+        assert.equal(pubRead.json.page.engine, 'puck');
+        assert.equal('html' in pubRead.json.page.content, false);
+        return { deepStatus: rDeep.status, protoStatus: rProto.status, bigStatus: rBig.status, engine: pubRead.json.page.engine };
+      },
+    );
+
+    // ===================== SEC-06-A: Runtime security headers & CORS =====================
+    await runCase(
+      {
+        id: 'SEC-06-A-HEADERS',
+        domain: 'SEC-06',
+        objective: 'Record actual Express runtime security headers and CORS posture on API and SPA HTML responses',
+        expectedResult: 'x-powered-by absent; presence/absence of CSP, nosniff, X-Frame-Options, HSTS, Referrer-Policy, Permissions-Policy, CORS recorded accurately',
+      },
+      async () => {
+        const apiRes = await httpJson(`${primary.baseUrl}/api/health`);
+        const spaRes = await httpJson(`${primary.baseUrl}/`);
+        const pick = (hdrs) => ({
+          'x-powered-by': hdrs.get('x-powered-by'),
+          'content-security-policy': hdrs.get('content-security-policy'),
+          'x-content-type-options': hdrs.get('x-content-type-options'),
+          'x-frame-options': hdrs.get('x-frame-options'),
+          'strict-transport-security': hdrs.get('strict-transport-security'),
+          'referrer-policy': hdrs.get('referrer-policy'),
+          'permissions-policy': hdrs.get('permissions-policy'),
+          'access-control-allow-origin': hdrs.get('access-control-allow-origin'),
+        });
+        headersObserved = { apiHealth: pick(apiRes.headers), spaRoot: pick(spaRes.headers) };
+        assert.equal(apiRes.headers.get('x-powered-by'), null);
+        assert.equal(spaRes.headers.get('x-powered-by'), null);
+        return headersObserved;
+      },
+    );
+
+    // ===================== SEC-07-A: Supply-chain audit summary =====================
+    await runCase(
+      {
+        id: 'SEC-07-A-SUPPLY-CHAIN',
+        domain: 'SEC-07',
+        objective: 'Capture production npm audit breakdown (severity, direct vs transitive) and lockfile status (read-only)',
+        expectedResult: 'Machine-readable vulnerability summary recorded without modifying lockfile or dependencies',
+      },
+      async () => {
+        let raw = '{}';
+        try {
+          raw = execSync('npm audit --omit=dev --json', { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        } catch (err) {
+          raw = err.stdout || '{}';
+        }
+        const parsed = JSON.parse(raw);
+        const vulns = parsed.vulnerabilities || {};
+        const directCount = Object.values(vulns).filter((v) => v.isDirect).length;
+        const transitiveCount = Object.values(vulns).filter((v) => !v.isDirect).length;
+        supplyChainAudit = {
+          metadata: parsed.metadata?.vulnerabilities || {},
+          directVulnerabilities: directCount,
+          transitiveVulnerabilities: transitiveCount,
+          baselineSha: BASELINE_SHA,
+          note: 'PR #20 (QE-003) workflow hardening is unmerged and NOT treated as part of baseline ccb5ef55.',
+        };
+        return supplyChainAudit;
+      },
+    );
+
+    // ===================== SEC-08-A: Runtime log capture & error disclosure =====================
+    advanceClock(120_000);
+    await runCase(
+      {
+        id: 'SEC-08-A-LOGS',
+        domain: 'SEC-08',
+        objective: 'Verify runtime logs and HTTP error responses do not expose synthetic ID tokens, Authorization headers, stack traces, or internal DB errors',
+        expectedResult: 'Zero occurrences of synthetic token prefix, "Bearer ", "SECRET_DB_INTERNAL_ERR", or stack frames in captured logs or HTTP error bodies',
+      },
+      async () => {
+        const err1 = await httpJson(`${dbFail.baseUrl}/api/contact`, {
+          method: 'POST',
+          headers: bearer(aliceToken),
+          body: { name: 'Alice', email: 'alice@depai.test', message: 'Trigger DB error' },
+        });
+        const err2 = await httpJson(`${dbFail.baseUrl}/api/my-requests`, { headers: bearer(aliceToken) });
+        const err3 = await httpJson(`${authOutage.baseUrl}/api/admin/me`, { headers: bearer(adminToken) });
+
+        assert.equal(err1.status, 500);
+        assert.equal(err2.status, 500);
+        assert.equal(err3.status, 503);
+
+        const joinedLogs = capturedLogs.join('\n');
+        const joinedBodies = [err1.text, err2.text, err3.text].join('\n');
+        const tokenSnippet = aliceToken.slice(0, 32);
+        const adminSnippet = adminToken.slice(0, 32);
+
+        const checks = {
+          tokenInLogs: joinedLogs.includes(tokenSnippet) || joinedLogs.includes(adminSnippet),
+          bearerInLogs: joinedLogs.includes('Bearer '),
+          tokenInBodies: joinedBodies.includes(tokenSnippet) || joinedBodies.includes(adminSnippet),
+          secretDbInBodies: joinedBodies.includes('SECRET_DB_INTERNAL_ERR'),
+          stackInBodies: /\bat\s+\S+\s+\(.*:\d+:\d+\)/.test(joinedBodies),
+          piiEmailInLogs: joinedLogs.includes('alice@depai.test'),
+          capturedLogCount: capturedLogs.length,
+        };
+        assert.equal(checks.tokenInLogs, false, 'ID token leaked in logs');
+        assert.equal(checks.bearerInLogs, false, 'Bearer header leaked in logs');
+        assert.equal(checks.tokenInBodies, false, 'ID token leaked in HTTP response');
+        assert.equal(checks.secretDbInBodies, false, 'Internal DB error leaked in HTTP response');
+        assert.equal(checks.stackInBodies, false, 'Stack trace leaked in HTTP response');
+        assert.equal(checks.piiEmailInLogs, false, 'Synthetic PII email leaked in logs');
+        return checks;
+      },
+    );
+
+    const passed = testCases.filter((t) => t.status === 'PASS').length;
+    const failed = testCases.filter((t) => t.status === 'FAIL').length;
+    const report = {
+      taskId: 'QE-004',
+      executedAt: new Date().toISOString(),
+      baselineSha: BASELINE_SHA,
+      projectId: DEMO_PROJECT_ID,
+      environment: {
+        nodeVersion: process.version,
+        platform: process.platform,
+        authEmulator: `${AUTH_HOST}:${AUTH_PORT}`,
+        firestoreEmulator: `${FIRESTORE_HOST}:${FIRESTORE_PORT}`,
+      },
+      notYetTested: [
+        'SEC-05-A/B browser-rendered visual XSS and live iframe sandbox interaction (requires headless browser E2E)',
+        'SEC-06 Cloud Run/IAM production posture, ingress proxy trust chain, and API key HTTP referrer restrictions (no production access authorized)',
+      ],
+      summary: { total: testCases.length, passed, failed },
+      headersObserved,
+      supplyChainAudit,
+      testCases,
+    };
+
+    const reportPath = path.join(evidenceDir, 'qe-004-security-report.json');
+    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    console.log(`[QE-004] Wrote report: ${reportPath} (${passed}/${testCases.length} passed, ${failed} failed)`);
+    assert.equal(failed, 0, `QE-004 had ${failed} failed security assessment checks`);
+  } finally {
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    await cleanup();
+    if (cleanupSummary) {
+      const reportPath = path.join(evidenceDir, 'qe-004-security-report.json');
+      if (fs.existsSync(reportPath)) {
+        const existing = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+        existing.cleanup = cleanupSummary;
+        fs.writeFileSync(reportPath, JSON.stringify(existing, null, 2));
+      }
+      if (cleanupSummary.groupAliveAfterCleanup || !cleanupSummary.portsClosed) {
+        console.error(
+          `[QE-004] Cleanup failed: groupAlive=${cleanupSummary.groupAliveAfterCleanup}, openPorts=${JSON.stringify(cleanupSummary.openPorts)}`,
+        );
+        process.exitCode = 1;
+      }
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error('[QE-004] FAILED:', err);
+  process.exit(1);
+});
