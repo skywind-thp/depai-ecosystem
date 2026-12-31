@@ -1,6 +1,11 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import {
+  connectAuthEmulator,
+  getAuth,
+  GoogleAuthProvider,
+  signInWithCustomToken,
+} from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -9,6 +14,15 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 export const FIREBASE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+
+// Opt-in local emulator wiring strictly for isolated E2E tests (never active in production builds).
+if (import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  const w = window as unknown as Record<string, unknown>;
+  w.__DEPAI_EMULATOR_SIGN_IN__ = (token: string) => signInWithCustomToken(auth, token);
+  w.__DEPAI_EMULATOR_GET_ID_TOKEN__ = async () => auth.currentUser?.getIdToken(true) ?? null;
+}
 
 export enum OperationType {
   CREATE = 'create',

@@ -52,9 +52,9 @@ Validate the Phase 4 UI changes across viewport sizes, keyboard interaction, ass
 | 6. About tab navigation (keyboard) | PASS | `ArrowRight`, `End`, `Home` verified across 4 tabs |
 | 7. Contact form submission | PASS | Mocked `POST /api/contact` returned ticket `DEPAI-QA-001`, displayed cleanly |
 | 8. Unauthenticated user → Admin / Builder | PASS | `/#/admin` prompts Google Sign-In; `/#/builder` denies access |
-| 9. Authenticated non-admin → Admin | BLOCKED | Requires live Firebase Auth user token or Firebase Auth Emulator wired without altering `src/lib/firebase.ts` |
-| 10. Admin Puck & GrapesJS create / save draft / reopen / preview / publish / version restore | BLOCKED (browser E2E) / PASS (API unit tests) | Live authenticated browser E2E requires Firebase Auth admin custom claim (`admin=true`). Backend persistence, engine immutability, versioning, restore, and isolation pass in `test/page-builder.test.mjs`. |
-| 11. Public rendering excludes drafts | PASS | Mocked `/#/page?slug=demo-published` rendered published content; `/#/page?slug=draft-only` returned expected 404 (`unexpectedConsoleErrors: []`) |
+| 9. DEF-008: Authenticated non-admin → Admin / Builder | **PASS** | Real Firebase Auth Emulator (`nonadmin@depai.test`, `admin: false`) denied in UI & API (`403` on `/api/admin/me`, `/api/page-builder/pages`, `/api/page-builder/pages/*/save`). Evidence: [`def-008-firebase-auth-e2e.json`](evidence/def-008-firebase-auth-e2e.json), [`def-008-nonadmin-denied.png`](evidence/def-008-nonadmin-denied.png) |
+| 10. DEF-008: Admin Puck & GrapesJS full lifecycle | **PASS** | Real Auth + Firestore Emulators + Express + Chrome (`admin@depai.test`, `admin: true`): both Puck (`v1 save → preview → v2 publish → v3 save → reopen → v4 restore`) and GrapesJS (`v1 save → preview iframe → v2 publish → reopen → v3 restore`) passed end-to-end. Evidence: [`def-008-admin-builder-puck.png`](evidence/def-008-admin-builder-puck.png), [`def-008-admin-builder-grapesjs.png`](evidence/def-008-admin-builder-grapesjs.png) |
+| 11. DEF-008: Engine isolation & public published-only | **PASS** | Cross-engine saves rejected with HTTP `409`; UI engine toggle disabled for active page; draft-only page returned HTTP `404`; published `/#/page?slug=e2e-puck-page` and `e2e-grapes-page` served v2 published content (not v3/v4 drafts). Evidence: [`def-008-published-puck.png`](evidence/def-008-published-puck.png), [`def-008-published-grapesjs.png`](evidence/def-008-published-grapesjs.png) |
 | 12. Unknown hash route handling | PASS | `/#/nonexistent-qa-route` renders `NotFoundView` |
 | 13. Unexpected console/network 404 check | PASS | `unexpectedConsoleErrors: []`, `pageErrors: []`; the sole 404 recorded is the intentional negative test `GET /api/public/pages/draft-only` (`expected: true`) |
 
@@ -69,24 +69,26 @@ Validate the Phase 4 UI changes across viewport sizes, keyboard interaction, ass
 | DEF-005 | **P2** | `src/index.css`, `src/components/Footer.tsx`, `src/pages/CorporatePage.tsx` | Language switch buttons (`34×21px`), footer links (`16–17px`), and two FAQ inline CTA buttons (`188×16px`) were below WCAG 2.5.8 `24px` height minimum. | Added `min-height: 24px` / `inline-flex min-h-[24px] items-center` to all affected controls. | PASS (`smallTargets: []` on all 4 audited routes) |
 | DEF-006 | **P3** | `src/pages/AboutPage.tsx` | Stray literal `\n` string rendered above `<DataNotice />` on line 58. | Replaced literal `\n` with actual newline. | PASS (`about-1366x768.png`) |
 | DEF-007 | **P3** | `src/pages/RobotOSPage.tsx` | RobotOS cockpit bar used `<span>` instead of semantic `<h1>` heading. | Changed to `<h1>` keeping identical typography classes. | PASS (`hasH1: true`) |
+| DEF-008 | **Gate** | `scripts/run-def-008-e2e.mjs`, `scripts/e2e-def-008-browser.py`, `src/lib/firebase.ts` (opt-in emulator flag) | Missing reproducible real Firebase Auth browser E2E evidence. | Added isolated `firebase.emulator.json`, opt-in `VITE_USE_FIREBASE_EMULATORS=true` wiring (inactive in production builds), and full Playwright + Express + Auth/Firestore Emulator E2E suite. | **PASS** (`allPass: true`, `pageErrors: []`) |
+
+## DEF-008 Reproduction Command
+```bash
+node scripts/run-def-008-e2e.mjs
+```
+Uses `firebase-tools@14` (Java 21 compatible), project `upbeat-antonym-t3zd3` strictly inside local in-memory emulators (`127.0.0.1:9099` and `127.0.0.1:8080`), builds an isolated `dist-e2e/` bundle, seeds synthetic test users (`nonadmin@depai.test`, `admin@depai.test`) with no committed credentials, runs real Chrome via Playwright, and cleans up `dist-e2e/`.
 
 ## Remaining Issues / Pre-Merge Gates
-- **BLOCKED – Firebase Auth Browser E2E (environment + constraint):** This remote Linux container has no `firebase.json`, no configured Firebase Auth Emulator wiring, and no non-production Google Sign-In credentials. Under Phase 4.6 constraints (*no backend/Firebase auth code modifications*), `src/lib/firebase.ts` was not modified to inject emulator hooks. Must be executed against isolated staging or a dedicated Auth Emulator test branch:
-  - [ ] Unauthenticated & authenticated non-admin users denied admin-only operations
-  - [ ] Admin custom-claim user (`admin=true`) accesses `/#/admin` and `/#/builder`
-  - [ ] Puck: create, save draft, reopen, preview, publish, version history, restore
-  - [ ] GrapesJS: create, save draft, reopen, preview, publish, version history, restore
-  - [ ] Engine immutability and independent Puck/GrapesJS persistence verified
-  - [ ] Public `/#/page?slug=...` exposes published content only
-- **BLOCKED – Manual Desktop Screen-Reader Verification (environment):** Headless Linux VM does not provide macOS VoiceOver or Windows NVDA. Must be executed on desktop before merge:
+- **DEF-009 – BLOCKED (Manual Desktop Screen-Reader Verification):** Headless Linux VM does not provide macOS VoiceOver or Windows NVDA. Requires a human operator on Windows (NVDA + Chrome/Firefox) or macOS (VoiceOver + Safari/Chrome):
   - [ ] Landmarks (`header`, `nav`, `main`, `footer`, quick dock `nav`)
   - [ ] Heading hierarchy (`h1` on `/corporate`, `/about`, `/os`, `/academy`, `/admin`, `/builder`)
   - [ ] About tablist semantics (`ArrowLeft`/`ArrowRight`/`Home`/`End`, `aria-selected`)
   - [ ] Contact form labels, required state, and live status/error announcements
   - [ ] Command Palette dialog focus trap, `Escape` dismissal, and focus restoration
+  - [ ] Admin/Builder status notices and editor toolbar controls
+- **Visual observation (P3):** In `def-008-admin-builder-puck.png` and `def-008-admin-builder-grapesjs.png`, when scrolled inside the builder workspace, the sticky site header (`z-40`) overlaps the top editor toolbar and the fixed bottom dock overlaps the bottom canvas edge. Non-blocking for Phase 4.6 functional gates; recommended for a follow-up UI polish pass.
 
 ## Constraints Confirmed
-- No production deployment performed.
-- No merge of PR #15 or PR #16 performed.
-- No backend API, Firebase auth, Firestore rules, or editor schema contracts changed.
+- No production data used; no production deployment performed.
+- No merge of PR #15 or PR #16 performed (PR #16 remains **OPEN / Draft**).
+- Production builds leave `VITE_USE_FIREBASE_EMULATORS` unset so emulator code is inactive.
 - Puck and GrapesJS remain strictly independent.
