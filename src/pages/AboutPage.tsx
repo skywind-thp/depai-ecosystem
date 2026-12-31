@@ -250,7 +250,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
             Liên Hệ &amp; Tư Vấn Kỹ Thuật Trực Tiếp
           </h2>
           {submittedTicket ? (
-            <div className="p-5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 space-y-2">
+            <div role="status" aria-live="polite" aria-atomic="true" className="p-5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 space-y-2">
               <div className="flex items-center gap-2 text-emerald-300 font-semibold">
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Đã tiếp nhận yêu cầu thành công!</span>

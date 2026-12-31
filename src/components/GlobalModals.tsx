@@ -56,7 +56,12 @@ export const GlobalModals: React.FC<GlobalModalsProps> = ({ modal, close, naviga
       if (event.key !== 'Tab' || !dialogRef.current) return;
       const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
         'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
-      )).filter((element) => element.getAttribute('aria-hidden') !== 'true');
+      )).filter(
+        (element) =>
+          element.getAttribute('aria-hidden') !== 'true' &&
+          element.getClientRects().length > 0 &&
+          window.getComputedStyle(element).visibility !== 'hidden',
+      );
       if (focusable.length === 0) {
         event.preventDefault();
         dialogRef.current.focus();
@@ -64,10 +69,14 @@ export const GlobalModals: React.FC<GlobalModalsProps> = ({ modal, close, naviga
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement;
+      if (!active || !dialogRef.current.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
       }

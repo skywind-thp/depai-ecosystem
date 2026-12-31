@@ -198,3 +198,12 @@ test('Phase 4.6 regression: AboutPage has no stray literal newline and SuperAppD
   const componentsCss = fs.readFileSync(path.join(srcRoot, 'design-system/components/components.css'), 'utf8');
   assert.doesNotMatch(componentsCss, /\.ds-field__control:focus\s*\{[^}]*outline:\s*none/);
 });
+
+test('A11Y-001 & A11Y-003 regression: contact confirmation has live region and command dialog recovers outside focus', () => {
+  const aboutPage = fs.readFileSync(path.join(srcRoot, 'pages/AboutPage.tsx'), 'utf8');
+  assert.match(aboutPage, /role="status"\s+aria-live="polite"\s+aria-atomic="true"/);
+
+  const globalModals = fs.readFileSync(path.join(srcRoot, 'components/GlobalModals.tsx'), 'utf8');
+  assert.match(globalModals, /getClientRects\(\)\.length > 0/);
+  assert.match(globalModals, /!dialogRef\.current\.contains\(active\)/);
+});
