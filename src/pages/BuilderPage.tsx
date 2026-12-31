@@ -140,7 +140,7 @@ export const BuilderPage: React.FC = () => {
     const saved = readGrapesDraft();
     if (saved) {
       try {
-        editor.loadProjectData(saved);
+        editor.loadProjectData(saved as Parameters<GrapesEditor['loadProjectData']>[0]);
       } catch {
         setNotice('Không thể đọc bản nháp GrapesJS; đã khởi tạo trang mẫu.');
       }
@@ -197,7 +197,7 @@ export const BuilderPage: React.FC = () => {
         <h1 className="mt-3 text-2xl font-semibold text-white">Visual Page Builder</h1>
         <p role={access === 'checking' ? 'status' : 'alert'} className="mt-3 text-sm text-slate-400">{message}</p>
         {access === 'denied' && <a href="#/admin" className="button-primary mt-6">Mở cổng quản trị</a>}
-        {access === 'error' && <button type="button" onClick={() => setAccess('checking')} className="button-secondary mt-6">Thử lại</button>}
+        {access === 'error' && <button type="button" onClick={() => window.location.reload()} className="button-secondary mt-6">Thử lại</button>}
       </section>
     );
   }
