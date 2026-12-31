@@ -23,7 +23,7 @@ export const BuilderPage: React.FC = () => {
   const { user } = useAuth();
   const [access, setAccess] = useState<AccessState>('checking');
   const [mode, setMode] = useState<BuilderMode>('puck');
-  const [title, setTitle] = useState('DePAI page');
+  const [title, setTitle] = useState('DePAI core page');
   const [slug, setSlug] = useState('depa-page');
   const [puckData, setPuckData] = useState<PuckPageData>(defaultPuckData);
   const [puckEditorKey, setPuckEditorKey] = useState(0);
@@ -237,10 +237,10 @@ export const BuilderPage: React.FC = () => {
   return (
     <section className="mx-auto w-full max-w-[1700px] px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
-        <div><p className="page-kicker">DEPAI CMS / PAGE BUILDER</p><h1 className="mt-2 text-3xl font-semibold text-white">Visual Page Builder</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Puck quản lý các trang React theo component; GrapesJS thiết kế HTML/CSS tự do. Hai engine có schema, dữ liệu và renderer độc lập.</p></div>
+        <div><p className="page-kicker">DEPAI CMS / PAGE BUILDER</p><h1 className="mt-2 text-3xl font-semibold text-white">Visual Page Builder</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Puck là editor chính cho giao diện DePAI và các trang React dùng chung design system. GrapesJS dành riêng cho landing page, microsite và trang chiến dịch cần bố cục HTML/CSS tự do. Hai engine có schema, dữ liệu và renderer độc lập.</p></div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => { setMode('puck'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'puck'} aria-pressed={mode === 'puck'} className={mode === 'puck' ? 'button-primary' : 'button-secondary'}>Puck · React</button>
-          <button type="button" onClick={() => { setMode('grapesjs'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'grapesjs'} aria-pressed={mode === 'grapesjs'} className={mode === 'grapesjs' ? 'button-primary' : 'button-secondary'}>GrapesJS · HTML/CSS</button>
+          <button type="button" onClick={() => { setMode('puck'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'puck'} aria-pressed={mode === 'puck'} className={mode === 'puck' ? 'button-primary' : 'button-secondary'}>Puck · Core DePAI UI</button>
+          <button type="button" onClick={() => { setMode('grapesjs'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'grapesjs'} aria-pressed={mode === 'grapesjs'} className={mode === 'grapesjs' ? 'button-primary' : 'button-secondary'}>GrapesJS · Landing/Campaign</button>
         </div>
       </div>
 
@@ -250,7 +250,7 @@ export const BuilderPage: React.FC = () => {
         <aside className="space-y-4">
           <div className="cyber-card space-y-3 p-4">
             <h2 className="text-sm font-semibold text-white">Trang đã lưu</h2>
-            <button type="button" onClick={() => { resetGrapesOnUnmountRef.current = true; setActivePage(null); setSlug('new-page'); setTitle('New page'); setMode('puck'); setPuckData(defaultPuckData); setPuckEditorKey((key) => key + 1); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
+            <button type="button" onClick={() => { resetGrapesOnUnmountRef.current = true; setActivePage(null); setSlug('new-page'); setTitle('DePAI core page'); setMode('puck'); setPuckData(defaultPuckData); setPuckEditorKey((key) => key + 1); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
             <div className="space-y-2">{pageOptions.length ? pageOptions : <p className="text-xs text-slate-500">Chưa có trang nào được lưu.</p>}</div>
           </div>
           <div className="cyber-card space-y-3 p-4">
@@ -290,7 +290,7 @@ export const BuilderPage: React.FC = () => {
             )}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="cyber-card p-4"><h2 className="text-sm font-semibold text-white">Storage isolation</h2><p className="mt-1 text-xs leading-5 text-slate-400">Puck lưu component data; GrapesJS lưu project data cùng HTML/CSS đã qua bộ lọc server. Mỗi page chỉ được gắn với một engine.</p></div>
+            <div className="cyber-card p-4"><h2 className="text-sm font-semibold text-white">Phân vai editor</h2><p className="mt-1 text-xs leading-5 text-slate-400">Puck là lựa chọn mặc định cho giao diện chính, trang nội dung và các màn hình cần component nhất quán. GrapesJS dùng cho landing page, microsite và campaign page cần tự do về bố cục. Mỗi trang đã lưu được cố định với một engine.</p></div>
             <div className="cyber-card p-4"><h2 className="text-sm font-semibold text-white">Publish security</h2><p className="mt-1 text-xs leading-5 text-slate-400">API yêu cầu Firebase Admin custom claim admin=true. HTML loại bỏ script, event handler và URL nguy hiểm; CSS chỉ cho phép property/value trong allowlist.</p></div>
           </div>
         </div>
