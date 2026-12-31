@@ -14,7 +14,9 @@
   },
   "dependencies": {
     "express": "^4.21.2",
-    "firebase-admin": "^14.7.0"
+    "firebase-admin": "^14.7.0",
+    "@puckeditor/core": "^0.24.3",
+    "grapesjs": "^0.23.9"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
