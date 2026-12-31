@@ -11,7 +11,6 @@ test('application shell provides skip navigation and landmark regions', () => {
   const shell = read('../src/app/ApplicationShell.tsx');
   assert.match(shell, /className="skip-link"/);
   assert.match(shell, /<main id="main-content"/);
-  assert.match(shell, /<ApplicationShell/);
   assert.match(app, /<ApplicationShell/);
   assert.match(navbar, /<header className="site-header/);
   assert.match(navbar, /aria-label="Điều hướng chính"/);
