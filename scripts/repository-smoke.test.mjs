@@ -28,13 +28,21 @@ test('all major interactive product pages disclose demo data status', () => {
 });
 
 test('server validates identity for progress, partner and admin endpoints', () => {
-  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-  assert.match(server, /verifyIdToken\(token, true\)/);
-  assert.match(server, /app\.post\('\/api\/progress'/);
-  assert.match(server, /PROGRESS_VERIFICATION_UNAVAILABLE/);
-  assert.doesNotMatch(server, /xpDelta/);
-  assert.match(server, /app\.post\('\/api\/partner-requests'/);
-  assert.match(server, /decoded\.admin !== true/);
+  const authMiddleware = fs.readFileSync(path.join(root, 'server/middleware/auth.js'), 'utf8');
+  const progressRoute = fs.readFileSync(path.join(root, 'server/routes/progress.js'), 'utf8');
+  const partnerRoute = fs.readFileSync(path.join(root, 'server/routes/partner-requests.js'), 'utf8');
+  const adminRoute = fs.readFileSync(path.join(root, 'server/routes/admin.js'), 'utf8');
+  const entryPoint = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+  assert.match(authMiddleware, /verifyIdToken\(token, true\)/);
+  assert.match(progressRoute, /router\.post\('\/api\/progress'/);
+  assert.match(progressRoute, /PROGRESS_VERIFICATION_UNAVAILABLE/);
+  assert.doesNotMatch(progressRoute, /xpDelta/);
+  assert.match(partnerRoute, /router\.post\('\/api\/partner-requests'/);
+  assert.match(adminRoute, /decoded\.admin !== true/);
+  assert.match(authMiddleware, /decoded\.admin !== true/);
+  assert.match(entryPoint, /startServer/);
+  assert.doesNotMatch(entryPoint, /app\.listen/);
 });
 
 test('Firestore denies unmatched paths by default', () => {
@@ -42,7 +50,6 @@ test('Firestore denies unmatched paths by default', () => {
   assert.match(rules, /match \/\{document=\*\*\}/);
   assert.match(rules, /allow read, write: if false/);
 });
-
 
 test('Academy demo interactions do not persist unverified XP or quiz scores', () => {
   const academy = fs.readFileSync(path.join(root, 'src/pages/AcademyPage.tsx'), 'utf8');
@@ -52,9 +59,12 @@ test('Academy demo interactions do not persist unverified XP or quiz scores', ()
 });
 
 test('API rate limiting uses a shared Firestore transaction and fails closed', () => {
-  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
-  assert.match(server, /collection\('_api_rate_limits'\)/);
-  assert.match(server, /runTransaction/);
-  assert.match(server, /Request protection service is temporarily unavailable/);
-  assert.doesNotMatch(server, /new Map\(\)/);
+  const rateLimitModule = fs.readFileSync(path.join(root, 'server/middleware/rate-limit.js'), 'utf8');
+  const constantsModule = fs.readFileSync(path.join(root, 'server/shared/constants.js'), 'utf8');
+
+  assert.match(constantsModule, /RATE_LIMIT_COLLECTION = '_api_rate_limits'/);
+  assert.match(rateLimitModule, /collection\(RATE_LIMIT_COLLECTION\)/);
+  assert.match(rateLimitModule, /runTransaction/);
+  assert.match(rateLimitModule, /Request protection service is temporarily unavailable/);
+  assert.doesNotMatch(rateLimitModule, /new Map\(\)/);
 });
