@@ -1,4 +1,15 @@
-import { HttpError, PAGE_BUILDER_COLLECTION } from '../shared/constants.js';
+import {
+  HttpError,
+  PAGE_BUILDER_COLLECTION,
+  PAGE_BUILDER_MAX_DOCUMENT_BYTES,
+} from '../shared/constants.js';
+
+function assertFirestoreDocumentSize(record) {
+  const bytes = Buffer.byteLength(JSON.stringify(record), 'utf8');
+  if (bytes > PAGE_BUILDER_MAX_DOCUMENT_BYTES) {
+    throw new HttpError(400, 'Page document exceeds the maximum Firestore size limit.');
+  }
+}
 
 export function createPageBuilderService({ adminDb, now = () => Date.now() }) {
   const pageCollection = () => adminDb.collection(PAGE_BUILDER_COLLECTION);
@@ -52,7 +63,11 @@ export function createPageBuilderService({ adminDb, now = () => Date.now() }) {
         updatedAt: timestamp,
         published: current.published || null,
         publishedAt: current.publishedAt || null,
+        publishedTitle: current.publishedTitle || null,
+        publishedVersion: current.publishedVersion || null,
       };
+
+      assertFirestoreDocumentSize(record);
 
       transaction.set(pageRef, record);
       transaction.create(pageRef.collection('versions').doc(String(version).padStart(8, '0')), {
@@ -97,7 +112,11 @@ export function createPageBuilderService({ adminDb, now = () => Date.now() }) {
         createdAt: current.createdAt || timestamp,
         updatedAt: timestamp,
         publishedAt: timestamp,
+        publishedTitle: payload.title,
+        publishedVersion: version,
       };
+
+      assertFirestoreDocumentSize(record);
 
       transaction.set(pageRef, record);
       transaction.create(pageRef.collection('versions').doc(String(version).padStart(8, '0')), {
@@ -145,8 +164,10 @@ export function createPageBuilderService({ adminDb, now = () => Date.now() }) {
       }
 
       const nextVersion = (Number(current.version) || 0) + 1;
+      const restoredTitle = source.title || current.title;
       const record = {
         ...current,
+        title: restoredTitle,
         draft: source.snapshot,
         version: nextVersion,
         status: current.status === 'published' ? 'published' : 'draft',
@@ -154,10 +175,12 @@ export function createPageBuilderService({ adminDb, now = () => Date.now() }) {
         updatedBy: adminUser.uid,
       };
 
+      assertFirestoreDocumentSize(record);
+
       transaction.set(pageRef, record);
       transaction.create(pageRef.collection('versions').doc(String(nextVersion).padStart(8, '0')), {
         version: nextVersion,
-        title: source.title,
+        title: restoredTitle,
         engine: source.engine,
         snapshot: source.snapshot,
         createdAt: timestamp,
@@ -178,11 +201,11 @@ export function createPageBuilderService({ adminDb, now = () => Date.now() }) {
     }
     return {
       slug,
-      title: page.title,
+      title: page.publishedTitle || page.title,
       engine: page.engine,
       content: page.published,
       publishedAt: page.publishedAt,
-      version: page.version,
+      version: page.publishedVersion || page.version,
     };
   }
 

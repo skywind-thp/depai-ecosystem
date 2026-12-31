@@ -30,7 +30,6 @@ const ALLOWED_INLINE_STYLES = Object.fromEntries(
 const ALLOWED_CSS_PROPERTIES = new Set(PAGE_BUILDER_STYLE_PROPERTIES);
 const PROHIBITED_CSS_PATTERN =
   /@import|@charset|@namespace|expression\s*\(|javascript:|vbscript:|behavior\s*:|-moz-binding|url\s*\(/i;
-const CSS_RULE_PATTERN = /([^{}]+)\{([^{}]*)\}/g;
 const SAFE_SELECTOR_PATTERN = /^[.#a-zA-Z0-9_\s,:>+~*\[\]="'-]+$/;
 const UNSAFE_CSS_VALUE_PATTERN = /[<>\\]|url|expression|javascript|vbscript|@|!important/i;
 const SAFE_CSS_VALUE_PATTERN = /^[a-zA-Z0-9#(),.%\s_-]+$/;
@@ -56,6 +55,66 @@ export function sanitizePageHtml(input) {
   });
 }
 
+const SAFE_MEDIA_PRELUDE_PATTERN = /^@media\s+[a-zA-Z0-9\s(),.:-]+$/;
+
+function sanitizeStyleRule(rawSelector, rawDeclarations) {
+  const selector = rawSelector.trim();
+  if (!selector || selector.length > 300 || !SAFE_SELECTOR_PATTERN.test(selector)) {
+    return null;
+  }
+
+  const declarations = [];
+  for (const declaration of rawDeclarations.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon < 1) continue;
+    const property = declaration.slice(0, colon).trim().toLowerCase();
+    const value = declaration.slice(colon + 1).trim();
+    if (!ALLOWED_CSS_PROPERTIES.has(property) || !value || value.length > 160) continue;
+    if (UNSAFE_CSS_VALUE_PATTERN.test(value)) continue;
+    if (!SAFE_CSS_VALUE_PATTERN.test(value)) continue;
+    declarations.push(`${property}:${value}`);
+  }
+
+  return declarations.length ? `${selector}{${declarations.join(';')}}` : null;
+}
+
+function findMatchingBrace(input, openIndex) {
+  let depth = 0;
+  for (let i = openIndex; i < input.length; i += 1) {
+    if (input[i] === '{') depth += 1;
+    else if (input[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function sanitizeFlatRules(cssBlock) {
+  const rules = [];
+  let cursor = 0;
+
+  while (cursor < cssBlock.length) {
+    const openIndex = cssBlock.indexOf('{', cursor);
+    if (openIndex === -1) break;
+    const closeIndex = findMatchingBrace(cssBlock, openIndex);
+    if (closeIndex === -1) break;
+
+    const prelude = cssBlock.slice(cursor, openIndex).trim();
+    const body = cssBlock.slice(openIndex + 1, closeIndex);
+    cursor = closeIndex + 1;
+
+    if (!prelude || prelude.startsWith('@') || body.includes('{') || body.includes('}')) {
+      continue;
+    }
+
+    const sanitizedRule = sanitizeStyleRule(prelude, body);
+    if (sanitizedRule) rules.push(sanitizedRule);
+  }
+
+  return rules;
+}
+
 export function sanitizePageCss(input) {
   const css = String(input || '')
     .slice(0, PAGE_BUILDER_MAX_BYTES)
@@ -66,29 +125,39 @@ export function sanitizePageCss(input) {
   }
 
   const rules = [];
-  let match;
-  CSS_RULE_PATTERN.lastIndex = 0;
+  let cursor = 0;
 
-  while ((match = CSS_RULE_PATTERN.exec(css)) !== null) {
-    const selector = match[1].trim();
-    if (!selector || selector.length > 300 || !SAFE_SELECTOR_PATTERN.test(selector)) {
+  while (cursor < css.length) {
+    const openIndex = css.indexOf('{', cursor);
+    if (openIndex === -1) break;
+    const closeIndex = findMatchingBrace(css, openIndex);
+    if (closeIndex === -1) break;
+
+    const prelude = css.slice(cursor, openIndex).trim();
+    const body = css.slice(openIndex + 1, closeIndex);
+    cursor = closeIndex + 1;
+
+    if (!prelude) continue;
+
+    if (prelude.startsWith('@')) {
+      if (
+        prelude.length <= 200 &&
+        SAFE_MEDIA_PRELUDE_PATTERN.test(prelude) &&
+        !UNSAFE_CSS_VALUE_PATTERN.test(prelude.slice(1))
+      ) {
+        const innerRules = sanitizeFlatRules(body);
+        if (innerRules.length) {
+          rules.push(`${prelude.replace(/\s+/g, ' ')}{${innerRules.join('')}}`);
+        }
+      }
       continue;
     }
 
-    const declarations = [];
-    for (const declaration of match[2].split(';')) {
-      const colon = declaration.indexOf(':');
-      if (colon < 1) continue;
-      const property = declaration.slice(0, colon).trim().toLowerCase();
-      const value = declaration.slice(colon + 1).trim();
-      if (!ALLOWED_CSS_PROPERTIES.has(property) || !value || value.length > 160) continue;
-      if (UNSAFE_CSS_VALUE_PATTERN.test(value)) continue;
-      if (!SAFE_CSS_VALUE_PATTERN.test(value)) continue;
-      declarations.push(`${property}:${value}`);
-    }
+    if (body.includes('{') || body.includes('}')) continue;
 
-    if (declarations.length) {
-      rules.push(`${selector}{${declarations.join(';')}}`);
+    const sanitizedRule = sanitizeStyleRule(prelude, body);
+    if (sanitizedRule) {
+      rules.push(sanitizedRule);
     }
   }
 

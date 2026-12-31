@@ -2,7 +2,7 @@ import {
   cleanString,
   HttpError,
   PAGE_BUILDER_ENGINES,
-  PAGE_BUILDER_MAX_BYTES,
+  PAGE_BUILDER_MAX_CONTENT_BYTES,
   PAGE_BUILDER_SLUG,
 } from '../shared/constants.js';
 import { sanitizePageCss, sanitizePageHtml } from './grapesjs-sanitizer.js';
@@ -74,8 +74,8 @@ export function normalizePagePayload(body) {
     } catch {
       throw new HttpError(400, 'Invalid Puck page schema.');
     }
-    if (!serialized || Buffer.byteLength(serialized, 'utf8') > PAGE_BUILDER_MAX_BYTES) {
-      throw new HttpError(400, 'Page content exceeds the 1 MB limit.');
+    if (!serialized || Buffer.byteLength(serialized, 'utf8') > PAGE_BUILDER_MAX_CONTENT_BYTES) {
+      throw new HttpError(400, 'Page content exceeds the 450 KB limit.');
     }
     if (!validatePuckData(data)) {
       throw new HttpError(400, 'Invalid Puck page schema.');
@@ -85,8 +85,11 @@ export function normalizePagePayload(body) {
 
   const html = sanitizePageHtml(body?.html || '');
   const css = sanitizePageCss(body?.css || '');
-  if (Buffer.byteLength(html, 'utf8') + Buffer.byteLength(css, 'utf8') > PAGE_BUILDER_MAX_BYTES) {
-    throw new HttpError(400, 'Page content exceeds the 1 MB limit.');
+  if (
+    Buffer.byteLength(html, 'utf8') + Buffer.byteLength(css, 'utf8') >
+    PAGE_BUILDER_MAX_CONTENT_BYTES
+  ) {
+    throw new HttpError(400, 'Page content exceeds the 450 KB limit.');
   }
   return { slug, title, engine, html, css };
 }

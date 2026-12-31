@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { cleanString, CONTACT_COLLECTION, EMAIL_REGEX } from '../shared/constants.js';
+import { cleanString, CONTACT_COLLECTION, EMAIL_REGEX, HttpError } from '../shared/constants.js';
 
 export function createContactRouter({
   adminDb,
@@ -25,7 +25,15 @@ export function createContactRouter({
       return res.status(503).json({ error: 'Contact service is temporarily unavailable.' });
     }
 
-    const decoded = await getVerifiedUser(req);
+    let decoded;
+    try {
+      decoded = await getVerifiedUser(req);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    }
     const currentMs = now();
     const ticketId = `DEPAI-${currentMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     const receivedAt = new Date(currentMs).toISOString();

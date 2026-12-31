@@ -248,3 +248,51 @@ test('GET /api/admin/me rejects unauthenticated, revoked, and non-admin tokens a
     assert.deepEqual(admin.json, { ok: true, uid: 'admin-1' });
   });
 });
+
+test('transient Firebase Auth network errors return HTTP 503 instead of downgrading contact ownership', async () => {
+  const adminDb = createMockFirestore();
+  const networkFailingAuth = {
+    async verifyIdToken() {
+      const err = new Error('Error while making request: ECONNREFUSED');
+      err.code = 'app/network-error';
+      throw err;
+    },
+  };
+  const app = createApp({ adminDb, adminAuth: networkFailingAuth, logger: silentLogger });
+
+  await withTestServer(app, async ({ request }) => {
+    const contactRes = await request('/api/contact', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-user-token' },
+      body: { name: 'Alice', email: 'alice@depai.vn', message: 'Hello' },
+    });
+    assert.equal(contactRes.status, 503);
+    assert.deepEqual(contactRes.json, {
+      error: 'Authentication service is temporarily unavailable.',
+    });
+    const storedContacts = [...adminDb.store.keys()].filter((k) => k.startsWith('contact_inquiries/'));
+    assert.equal(storedContacts.length, 0);
+
+    const adminRes = await request('/api/admin/me', {
+      headers: { authorization: 'Bearer valid-admin-token' },
+    });
+    assert.equal(adminRes.status, 503);
+
+    const partnerRes = await request('/api/partner-requests', {
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-user-token' },
+      body: { nodeId: 'NODE-01' },
+    });
+    assert.equal(partnerRes.status, 503);
+
+    const myReqRes = await request('/api/my-requests', {
+      headers: { authorization: 'Bearer valid-user-token' },
+    });
+    assert.equal(myReqRes.status, 503);
+
+    const pbRes = await request('/api/page-builder/pages', {
+      headers: { authorization: 'Bearer valid-admin-token' },
+    });
+    assert.equal(pbRes.status, 503);
+  });
+});

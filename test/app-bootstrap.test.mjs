@@ -159,4 +159,21 @@ test('error middleware handles malformed JSON (400), oversized bodies (413), and
     assert.deepEqual(res.json, { error: 'Internal server error.' });
     assert.doesNotMatch(res.text, /SECRET_TOKEN_XYZ|stack|at /i);
   });
+
+  // When headers are already sent, error middleware MUST delegate to next(error)
+  let delegatedError = null;
+  const sentRes = {
+    headersSent: true,
+    status() {
+      throw new Error('status() must not be called after headersSent');
+    },
+    json() {
+      throw new Error('json() must not be called after headersSent');
+    },
+  };
+  const postHeaderError = new Error('stream failure');
+  createErrorHandler({ logger: silentLogger })(postHeaderError, {}, sentRes, (err) => {
+    delegatedError = err;
+  });
+  assert.equal(delegatedError, postHeaderError);
 });

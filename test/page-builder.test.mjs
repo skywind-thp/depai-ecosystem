@@ -56,7 +56,7 @@ test('Puck validator accepts valid schema and rejects malformed, oversized, deep
   circular.root.self = circular;
   assert.equal(validatePuckData(circular), false);
 
-  // Oversized payload (> 1 MB) rejected by normalizePagePayload
+  // Oversized payload (> 450 KB) rejected by normalizePagePayload
   assert.throws(
     () =>
       normalizePagePayload({
@@ -65,13 +65,13 @@ test('Puck validator accepts valid schema and rejects malformed, oversized, deep
         engine: 'puck',
         data: {
           root: {},
-          content: Array.from({ length: 120 }, (_, idx) => ({
+          content: Array.from({ length: 60 }, (_, idx) => ({
             type: 'Text',
             props: { id: `t-${idx}`, body: 'x'.repeat(10_000) },
           })),
         },
       }),
-    /exceeds the 1 MB limit/,
+    /exceeds the 450 KB limit/,
   );
 });
 
@@ -128,6 +128,23 @@ test('GrapesJS CSS sanitizer preserves allowlisted styles and blocks prohibited 
   for (const badCss of prohibitedPayloads) {
     assert.throws(() => sanitizePageCss(badCss), /prohibited construct/i, `Expected rejection for: ${badCss}`);
   }
+
+  const responsiveCss = `
+    .card { display: flex; }
+    @media (max-width: 768px) {
+      .card { display: block; color: #111; }
+      .desktop-only { display: none; }
+    }
+    @supports (display: grid) {
+      .should-drop { display: grid; }
+    }
+  `;
+  const cleanResponsive = sanitizePageCss(responsiveCss);
+  assert.equal(
+    cleanResponsive,
+    '.card{display:flex}\n@media (max-width: 768px){.card{display:block;color:#111}.desktop-only{display:none}}',
+  );
+  assert.doesNotMatch(cleanResponsive, /should-drop/);
 });
 
 test('all admin Page Builder endpoints reject unauthenticated, revoked, and non-admin requests', async () => {
@@ -188,13 +205,16 @@ test('Page Builder save, publish, version history, restore, engine immutability,
         title: 'Campaign Q1',
         engine: 'grapesjs',
         html: '<section><script>alert(1)</script><h1>Launch</h1></section>',
-        css: '.hero { color: #111; }',
+        css: '.hero { color: #111; } @media (max-width: 768px) { .hero { display: block; } }',
       },
     });
     assert.equal(grapesPreview.status, 200);
     assert.equal(grapesPreview.headers.get('cache-control'), 'no-store');
     assert.equal(grapesPreview.json.html, '<section><h1>Launch</h1></section>');
-    assert.equal(grapesPreview.json.css, '.hero{color:#111}');
+    assert.equal(
+      grapesPreview.json.css,
+      '.hero{color:#111}\n@media (max-width: 768px){.hero{display:block}}',
+    );
 
     const puckPreview = await request('/api/page-builder/preview', {
       method: 'POST',
@@ -285,6 +305,8 @@ test('Page Builder save, publish, version history, restore, engine immutability,
 
     const publicStillV2 = await request('/api/public/pages/corporate-home');
     assert.equal(publicStillV2.status, 200);
+    assert.equal(publicStillV2.json.page.title, 'Corporate v2');
+    assert.equal(publicStillV2.json.page.version, 2);
     assert.deepEqual(publicStillV2.json.page.content, { data: publishedPuckData });
     assert.doesNotMatch(publicStillV2.text, /Secret Draft v3/);
 
@@ -307,8 +329,15 @@ test('Page Builder save, publish, version history, restore, engine immutability,
 
     const adminPage = await request('/api/page-builder/pages/corporate-home', { headers: adminHeaders });
     assert.equal(adminPage.status, 200);
+    assert.equal(adminPage.json.page.title, 'Corporate v1');
     assert.deepEqual(adminPage.json.page.draft, { data: VALID_PUCK_DATA });
     assert.deepEqual(adminPage.json.page.published, { data: publishedPuckData });
+
+    const publicAfterRestore = await request('/api/public/pages/corporate-home');
+    assert.equal(publicAfterRestore.status, 200);
+    assert.equal(publicAfterRestore.json.page.title, 'Corporate v2');
+    assert.equal(publicAfterRestore.json.page.version, 2);
+    assert.deepEqual(publicAfterRestore.json.page.content, { data: publishedPuckData });
 
     // 8. Version history returns versions 4, 3, 2, 1 in descending order
     const versionsRes = await request('/api/page-builder/pages/corporate-home/versions', {
@@ -325,6 +354,7 @@ test('Page Builder save, publish, version history, restore, engine immutability,
       ],
     );
     assert.equal(versionsRes.json.versions[0].restoredFrom, 1);
+    assert.equal(versionsRes.json.versions[0].title, 'Corporate v1');
 
     // 9. List pages returns summary
     const listRes = await request('/api/page-builder/pages', { headers: adminHeaders });

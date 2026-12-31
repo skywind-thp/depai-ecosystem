@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   cleanString,
   CONTACT_COLLECTION,
+  HttpError,
   NODE_ID_REGEX,
   PARTNER_REQUESTS_COLLECTION,
 } from '../shared/constants.js';
@@ -16,7 +17,15 @@ export function createPartnerRequestsRouter({
   const router = Router();
 
   router.post('/api/partner-requests', rateLimit({ max: 10 }), async (req, res) => {
-    const decoded = await getVerifiedUser(req);
+    let decoded;
+    try {
+      decoded = await getVerifiedUser(req);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    }
     if (!decoded) {
       return res.status(401).json({ error: 'A valid Firebase ID token is required.' });
     }
@@ -54,7 +63,15 @@ export function createPartnerRequestsRouter({
   });
 
   router.get('/api/my-requests', rateLimit({ max: 60 }), async (req, res) => {
-    const decoded = await getVerifiedUser(req);
+    let decoded;
+    try {
+      decoded = await getVerifiedUser(req);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return res.status(error.statusCode).json({ error: error.message });
+      }
+      return res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+    }
     if (!decoded) {
       return res.status(401).json({ error: 'A valid Firebase ID token is required.' });
     }

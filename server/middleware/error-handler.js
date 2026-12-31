@@ -3,9 +3,11 @@ export function apiNotFoundHandler(_req, res) {
 }
 
 export function createErrorHandler({ logger = console } = {}) {
-  return function errorHandler(error, _req, res, _next) {
+  return function errorHandler(error, _req, res, next) {
     logger.error('Unhandled server error:', error instanceof Error ? error.message : String(error));
-    if (res.headersSent) return;
+    if (res.headersSent) {
+      return next(error);
+    }
     if (error?.type === 'entity.too.large' || error?.status === 413) {
       return res.status(413).json({ error: 'Invalid request.' });
     }

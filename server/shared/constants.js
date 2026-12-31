@@ -5,6 +5,8 @@ export const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 export const NODE_ID_REGEX = /^[a-zA-Z0-9._-]{1,80}$/;
 
 export const PAGE_BUILDER_MAX_BYTES = 1024 * 1024;
+export const PAGE_BUILDER_MAX_CONTENT_BYTES = 450 * 1024;
+export const PAGE_BUILDER_MAX_DOCUMENT_BYTES = 950 * 1024;
 export const PAGE_BUILDER_ENGINES = new Set(['puck', 'grapesjs']);
 export const PAGE_BUILDER_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 

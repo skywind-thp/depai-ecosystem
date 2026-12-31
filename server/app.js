@@ -33,7 +33,11 @@ export function createApp({
   app.use(express.json({ limit: '1mb', strict: true }));
 
   const rateLimit = createRateLimiter({ adminDb, now, logger });
-  const { getVerifiedUser, requirePageBuilderAdmin } = createAuthMiddleware({ adminAuth, adminDb });
+  const { getVerifiedUser, requirePageBuilderAdmin } = createAuthMiddleware({
+    adminAuth,
+    adminDb,
+    logger,
+  });
   const pageBuilderAdmin = requirePageBuilderAdmin();
   const pageBuilderService = createPageBuilderService({ adminDb, now });
 
