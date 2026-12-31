@@ -132,6 +132,25 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
               aria-selected={tab === t.id}
               aria-controls="about-tab-panel"
               tabIndex={tab === t.id ? 0 : -1}
+              onKeyDown={(event) => {
+                const tabIds = ['vision', 'founders', 'values', 'history'] as const;
+                const currentIndex = tabIds.indexOf(t.id as typeof tab);
+                const nextIndex = event.key === 'ArrowRight'
+                  ? (currentIndex + 1) % tabIds.length
+                  : event.key === 'ArrowLeft'
+                    ? (currentIndex - 1 + tabIds.length) % tabIds.length
+                    : event.key === 'Home'
+                      ? 0
+                      : event.key === 'End'
+                        ? tabIds.length - 1
+                        : -1;
+                if (nextIndex >= 0) {
+                  event.preventDefault();
+                  const nextTab = tabIds[nextIndex];
+                  setTab(nextTab);
+                  document.getElementById(`about-tab-${nextTab}`)?.focus();
+                }
+              }}
               onClick={() => setTab(t.id as typeof tab)
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-medium transition cursor-pointer ${
                 tab === t.id
