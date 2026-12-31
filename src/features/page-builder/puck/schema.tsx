@@ -1,17 +1,63 @@
+import React from 'react';
+import { CorePageHeading, CoreResponsiveGrid, CoreSection, CoreSurface } from '../../core-ui';
+
 export type PuckPageData = { content: Array<{ type: string; props: Record<string, unknown> }>; root: { props: Record<string, unknown> }; [key: string]: unknown };
 
 export const defaultPuckData: PuckPageData = {
   content: [
-    { type: 'Hero', props: { id: 'Hero-1', title: 'DePAI core interface', body: 'Manage the main DePAI experience with reusable, responsive and governed React components.', cta: 'Explore the ecosystem' } },
-    { type: 'Feature', props: { id: 'Feature-1', title: 'Component-driven design', body: 'Keep navigation, content sections and shared interface patterns consistent across DePAI.' } },
+    { type: 'PageHeading', props: { id: 'PageHeading-1', eyebrow: 'DEPAI ECOSYSTEM', title: 'DePAI core interface', description: 'A responsive, governed page assembled from approved React components.' } },
+    { type: 'Section', props: { id: 'Section-1', title: 'Component-driven design', description: 'Keep content structure and shared interface patterns consistent across DePAI.' } },
+    { type: 'CardGrid', props: { id: 'CardGrid-1', columns: 3, cards: 'Navigation\nResponsive layout\nTrusted interactions' } },
   ],
   root: { props: { title: 'DePAI core UI draft' } },
 };
 
 export const puckConfig = {
   components: {
+    PageHeading: {
+      label: 'Core · Page heading',
+      defaultProps: { eyebrow: 'DEPAI ECOSYSTEM', title: 'Page headline', description: 'Describe this page.' },
+      fields: {
+        eyebrow: { type: 'text' as const, label: 'Eyebrow' },
+        title: { type: 'text' as const, label: 'Tiêu đề' },
+        description: { type: 'textarea' as const, label: 'Mô tả' },
+      },
+      render: ({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) => (
+        <CorePageHeading eyebrow={eyebrow} title={title} description={description} />
+      ),
+    },
+    Section: {
+      label: 'Core · Section',
+      defaultProps: { title: 'Section title', description: 'Section description.' },
+      fields: {
+        title: { type: 'text' as const, label: 'Tiêu đề' },
+        description: { type: 'textarea' as const, label: 'Mô tả' },
+      },
+      render: ({ title, description }: { title: string; description: string }) => (
+        <CoreSection title={title} description={description}>
+          <div className="rounded-xl border border-dashed border-white/15 p-5 text-sm text-slate-400">Add approved components to this section.</div>
+        </CoreSection>
+      ),
+    },
+    CardGrid: {
+      label: 'Core · Responsive card grid',
+      defaultProps: { columns: 3, cards: 'First card\nSecond card\nThird card' },
+      fields: {
+        columns: { type: 'number' as const, label: 'Số cột (2–4)', min: 2, max: 4 },
+        cards: { type: 'textarea' as const, label: 'Nội dung thẻ (mỗi dòng một thẻ)' },
+      },
+      render: ({ columns, cards }: { columns: number; cards: string }) => {
+        const items = cards.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 12);
+        const safeColumns = ([2, 3, 4].includes(columns) ? columns : 3) as 2 | 3 | 4;
+        return (
+          <CoreResponsiveGrid columns={safeColumns}>
+            {items.map((item, index) => <CoreSurface key={index}><p className="text-sm font-medium text-slate-100">{item}</p></CoreSurface>)}
+          </CoreResponsiveGrid>
+        );
+      },
+    },
     Hero: {
-      label: 'Hero section',
+      label: 'Legacy · Hero section',
       defaultProps: { title: 'Page headline', body: 'Describe this section.', cta: 'Learn more' },
       fields: {
         title: { type: 'text' as const, label: 'Tiêu đề' },
@@ -28,17 +74,14 @@ export const puckConfig = {
       ),
     },
     Feature: {
-      label: 'Feature card',
+      label: 'Legacy · Feature card',
       defaultProps: { title: 'Feature title', body: 'Describe this feature.' },
       fields: {
         title: { type: 'text' as const, label: 'Tiêu đề' },
         body: { type: 'textarea' as const, label: 'Nội dung' },
       },
       render: ({ title, body }: { title: string; body: string }) => (
-        <article className="rounded-xl border border-white/10 bg-slate-900 p-6 text-white">
-          <h2 className="text-lg font-semibold text-teal-200">{title}</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-300">{body}</p>
-        </article>
+        <CoreSurface><h2 className="text-lg font-semibold text-teal-200">{title}</h2><p className="mt-2 text-sm leading-6 text-slate-300">{body}</p></CoreSurface>
       ),
     },
   },
