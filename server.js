@@ -35,7 +35,7 @@ try {
 
 app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
-app.use(express.json({ limit: '32kb', strict: true }));
+app.use(express.json({ limit: '1mb', strict: true }));
 
 function rateLimit({ windowMs = 60_000, max = 30 } = {}) {
   return async (req, res, next) => {
