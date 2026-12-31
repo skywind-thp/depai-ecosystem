@@ -40,7 +40,7 @@
 .ds-field { display: grid; gap: var(--ds-space-2); min-width: 0; }
 .ds-field__label { color: var(--ds-color-text); font-size: var(--ds-text-sm); font-weight: 600; }
 .ds-field__control { width: 100%; min-height: 2.75rem; border: 1px solid var(--ds-color-border); border-radius: var(--ds-radius-md); padding: .625rem .75rem; background: rgba(4,13,23,.65); color: var(--ds-color-text); font: inherit; }
-.ds-field__control:focus { border-color: rgba(93,214,193,.55); outline: none; }
+.ds-field__control:focus { border-color: rgba(93,214,193,.55); }
 .ds-field__control[aria-invalid="true"] { border-color: rgba(251,113,133,.65); }
 .ds-field__hint { margin: 0; color: var(--ds-color-text-muted); font-size: var(--ds-text-xs); }
 .ds-field__error { margin: 0; color: var(--ds-color-danger); font-size: var(--ds-text-xs); }

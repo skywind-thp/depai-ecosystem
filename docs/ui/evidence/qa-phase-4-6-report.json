@@ -1,0 +1,311 @@
+{
+  "baseUrl": "http://127.0.0.1:4173",
+  "viewports": {
+    "375x812": {
+      "/corporate": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/tech": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/roadmap": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/about": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/academy": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/partner": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/admin": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      },
+      "/builder": {
+        "overflow": false,
+        "scrollWidth": 375,
+        "innerWidth": 375
+      }
+    },
+    "430x932": {
+      "/corporate": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/tech": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/roadmap": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/about": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/academy": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/partner": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/admin": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      },
+      "/builder": {
+        "overflow": false,
+        "scrollWidth": 430,
+        "innerWidth": 430
+      }
+    },
+    "768x1024": {
+      "/corporate": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/tech": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/roadmap": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/about": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/academy": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/partner": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/admin": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      },
+      "/builder": {
+        "overflow": false,
+        "scrollWidth": 768,
+        "innerWidth": 768
+      }
+    },
+    "1366x768": {
+      "/corporate": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/tech": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/roadmap": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/about": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/academy": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/partner": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/admin": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      },
+      "/builder": {
+        "overflow": false,
+        "scrollWidth": 1366,
+        "innerWidth": 1366
+      }
+    },
+    "1920x1080": {
+      "/corporate": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/tech": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/roadmap": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/about": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/academy": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/partner": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/admin": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      },
+      "/builder": {
+        "overflow": false,
+        "scrollWidth": 1920,
+        "innerWidth": 1920
+      }
+    }
+  },
+  "accessibility": {
+    "/corporate": {
+      "issues": [],
+      "smallTargets": [
+        {
+          "text": "Xem Tài Liệu Kỹ Thuật L1 →",
+          "w": 188,
+          "h": 16
+        },
+        {
+          "text": "Liên Hệ Tư Vấn Trực Tiếp →",
+          "w": 188,
+          "h": 16
+        }
+      ],
+      "tabIssues": [],
+      "dupIds": [],
+      "fieldFocusOutline": null,
+      "lowContrast": [],
+      "lowContrastTotal": 0
+    },
+    "/about": {
+      "issues": [],
+      "smallTargets": [],
+      "tabIssues": [],
+      "dupIds": [],
+      "fieldFocusOutline": null,
+      "lowContrast": [],
+      "lowContrastTotal": 0
+    },
+    "/admin": {
+      "issues": [],
+      "smallTargets": [],
+      "tabIssues": [],
+      "dupIds": [],
+      "fieldFocusOutline": null,
+      "lowContrast": [],
+      "lowContrastTotal": 0
+    },
+    "/builder": {
+      "issues": [],
+      "smallTargets": [],
+      "tabIssues": [],
+      "dupIds": [],
+      "fieldFocusOutline": null,
+      "lowContrast": [],
+      "lowContrastTotal": 0
+    },
+    "reducedMotionMatches": true
+  },
+  "regression": {
+    "mobileMenuToggle": true,
+    "commandPalette": {
+      "searchFocusedOnOpen": true,
+      "shiftTabTrapped": true,
+      "escapeCloses": true,
+      "focusRestored": true
+    },
+    "faq": {
+      "searchInputPresent": true,
+      "filteredCount": 1,
+      "accordionToggled": true
+    },
+    "aboutTabs": {
+      "tabCount": 4,
+      "keyboardArrowHomeEnd": true
+    },
+    "contactForm": {
+      "submittedMockTicketVisible": true
+    },
+    "unauthGuards": {
+      "adminShowsSignIn": true,
+      "builderDeniesAccess": true
+    },
+    "publicPageIsolation": {
+      "publishedRendered": true,
+      "draftNotExposed": true
+    },
+    "notFoundRoute": true
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "pageErrors": [],
+  "screenshots": [
+    "docs/ui/evidence/corporate-375x812.png",
+    "docs/ui/evidence/corporate-430x932.png",
+    "docs/ui/evidence/corporate-768x1024.png",
+    "docs/ui/evidence/corporate-1366x768.png",
+    "docs/ui/evidence/about-1366x768.png",
+    "docs/ui/evidence/admin-1366x768.png",
+    "docs/ui/evidence/builder-1366x768.png",
+    "docs/ui/evidence/corporate-1920x1080.png",
+    "docs/ui/evidence/mobile-menu-375x812.png",
+    "docs/ui/evidence/command-palette-1366x768.png"
+  ]
+}

@@ -16,6 +16,25 @@ export const defaultPuckData: PuckPageData = {
 
 export const puckConfig = {
   components: {
+    CoreRoute: {
+      label: 'Core · Trusted route slot',
+      defaultProps: { route: '/about' as CoreContentRoute },
+      fields: {
+        route: {
+          type: 'select' as const,
+          label: 'Route',
+          options: [
+            { label: 'About', value: '/about' },
+            { label: 'RobotOS', value: '/os' },
+            { label: 'Academy', value: '/academy' },
+            { label: 'Corporate', value: '/corporate' },
+            { label: 'Technology', value: '/tech' },
+            { label: 'Roadmap', value: '/roadmap' },
+          ],
+        },
+      },
+      render: ({ route }: { route: CoreContentRoute }) => <CoreRouteSlot route={route} />,
+    },
     TechnologyHeader: {
       label: 'Technology · Header',
       defaultProps: {},

@@ -55,7 +55,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">\n      <DataNotice />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
+      <DataNotice />
       {/* Hero */}
       <section className="grid lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 space-y-4">
