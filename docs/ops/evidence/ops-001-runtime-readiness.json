@@ -1,0 +1,48 @@
+{
+  "taskId": "OPS-001",
+  "revision": "v2",
+  "mode": "plan-and-static-repository-evidence-only",
+  "baseline": {
+    "branch": "feature/grapesjs-puck-page-builder",
+    "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690"
+  },
+  "unmergedQePrsSeparateEvidenceOnly": [
+    { "number": 17, "taskId": "QE-001", "headSha": "789659af86f2c964de2a45abe1fa8b067597067e", "state": "OPEN", "draft": true, "includedInBaseline": false },
+    { "number": 19, "taskId": "QE-002", "headSha": "1d860377dd2900525788f4d815444af1ada5c277", "state": "OPEN", "draft": true, "includedInBaseline": false },
+    { "number": 20, "taskId": "QE-003", "headSha": "06893997ca8b893e2526b66895802d79fdbbf542", "state": "OPEN", "draft": true, "includedInBaseline": false },
+    { "number": 23, "taskId": "QE-004", "headSha": "6384c5f67568c40ce3f09701b547ad3d926ae994", "state": "OPEN", "draft": true, "includedInBaseline": false }
+  ],
+  "environmentVariablesReferenced": [
+    { "name": "PORT", "default": "8080", "file": "server/start.js", "isSecret": false },
+    { "name": "K_SERVICE", "default": null, "purpose": "Binds 0.0.0.0 on Cloud Run, 127.0.0.1 locally", "file": "server/start.js", "isSecret": false },
+    { "name": "TRUST_PROXY", "default": "false", "purpose": "Enables Express trust proxy = 1 trusted hop when strictly 'true'", "file": "server/app.js", "isSecret": false },
+    { "name": "NODE_ENV", "default": "non-production", "purpose": "Sets static cache maxAge 1h in production", "file": "server/app.js", "isSecret": false }
+  ],
+  "domains": [
+    { "id": "OPS-01", "name": "Runtime baseline", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["package.json", ".github/workflows/quality.yml (24.12.0)", ".github/workflows/page-builder-validation.yml (24)"] },
+    { "id": "OPS-02", "name": "Configuration", "repoDeclarationStatus": "OBSERVATION", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["server/start.js", "server/app.js", "server/config/firebase-admin.js", ".firebaserc (no separate staging project declared in repo; external staging not disproven)"] },
+    { "id": "OPS-03", "name": "Firebase/Auth", "repoDeclarationStatus": "OBSERVATION", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["server/middleware/auth.js (verifyIdToken true, admin claim)"] },
+    { "id": "OPS-04", "name": "Firestore operations", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["server/middleware/rate-limit.js (writes expiresAt)", "no firestore.indexes.json/firebase.json/TTL manifest in Git; live TTL/index status NOT ASSESSED"] },
+    { "id": "OPS-05", "name": "Cloud Run posture", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["no IaC/service.yaml/cloudbuild.yaml in repo", ".gcloudignore hygiene observation"] },
+    { "id": "OPS-06", "name": "Observability", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["server/routes/health.js (handle-presence only, not dependency readiness)", "plain console logging; no repo-defined alerts/runbooks; deployed observability NOT ASSESSED"] },
+    { "id": "OPS-07", "name": "Availability and recovery", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": ["server/start.js (no explicit SIGTERM drain handler — code-level resilience concern only; actual Cloud Run shutdown NOT ASSESSED)", "no rollback runbook or RTO/RPO in repo"] },
+    { "id": "OPS-08", "name": "Release controls", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "evidence": [".github/workflows/quality.yml (PR trigger targets main only)", ".github/workflows/page-builder-validation.yml (contents:write, lockfile mutation)", "branch protection API returned HTTP 404 — insufficient alone; status could not be verified"] }
+  ],
+  "gaps": [
+    { "id": "OPS-GAP-01", "domain": "OPS-01", "priority": "P1", "scope": "repo", "title": "Undeclared Node runtime & CI version drift" },
+    { "id": "OPS-GAP-02", "domain": "OPS-04", "priority": "P1", "scope": "repo (live NOT ASSESSED)", "title": "Missing Git declarations for Firestore TTL & indexes" },
+    { "id": "OPS-GAP-03", "domain": "OPS-08", "priority": "P1", "scope": "repo (protection NOT ASSESSED)", "title": "Baseline CI trigger gap, contents:write lockfile auto-commit, and unverified branch protection" },
+    { "id": "OPS-GAP-04", "domain": "OPS-02", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "title": "No separate staging project declared in .firebaserc" },
+    { "id": "OPS-GAP-05", "domain": "OPS-06", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "title": "No repo-defined structured logging, alerts, or runbooks; health check is handle-presence only" },
+    { "id": "OPS-GAP-06", "domain": "OPS-07", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "title": "No explicit SIGTERM drain handler, rollback runbook, or RTO/RPO targets" },
+    { "id": "OPS-GAP-07", "domain": "OPS-05", "priority": "P3", "scope": "repo hygiene", "title": ".gcloudignore omits non-runtime files" }
+  ],
+  "compliance": {
+    "productionAccessed": false,
+    "secretsRetrieved": false,
+    "liveProbingPerformed": false,
+    "codeOrConfigModified": false,
+    "branchOrPrCreated": false,
+    "ops002Started": false
+  }
+}
