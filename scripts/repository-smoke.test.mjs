@@ -50,3 +50,11 @@ test('Academy demo interactions do not persist unverified XP or quiz scores', ()
   assert.match(academy, /no score or XP recorded/);
   assert.match(academy, /demo cục bộ/);
 });
+
+test('API rate limiting uses a shared Firestore transaction and fails closed', () => {
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.match(server, /collection\('_api_rate_limits'\)/);
+  assert.match(server, /runTransaction/);
+  assert.match(server, /Request protection service is temporarily unavailable/);
+  assert.doesNotMatch(server, /new Map\(\)/);
+});
