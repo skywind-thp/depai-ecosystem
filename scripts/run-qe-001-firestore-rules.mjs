@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInWithCustomToken } from 'firebase/auth';
 import {
@@ -35,7 +37,62 @@ const FIRESTORE_EMULATOR_PORT = 8080;
 process.env.FIREBASE_AUTH_EMULATOR_HOST = `${AUTH_EMULATOR_HOST}:${AUTH_EMULATOR_PORT}`;
 process.env.FIRESTORE_EMULATOR_HOST = `${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}`;
 
-async function waitForPort(url, proc = null, timeoutMs = 60000) {
+const STARTUP_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.QE_001_STARTUP_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 60000;
+})();
+
+export function isProcessGroupAlive(pid) {
+  if (!pid || pid <= 0) return false;
+  if (process.platform === 'win32') {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (err) {
+      return err?.code !== 'ESRCH';
+    }
+  }
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code !== 'ESRCH';
+  }
+}
+
+export function isPortOpen(port, host = '127.0.0.1', timeoutMs = 400) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    let settled = false;
+    const done = (open) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(open);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+    socket.connect(port, host);
+  });
+}
+
+export async function waitForPortsClosed(ports, host = '127.0.0.1', timeoutMs = 5000, pollMs = 100) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const states = await Promise.all(ports.map((port) => isPortOpen(port, host)));
+    if (states.every((open) => !open)) {
+      return { allClosed: true, openPorts: [] };
+    }
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+  const finalStates = await Promise.all(ports.map(async (port) => ({ port, open: await isPortOpen(port, host) })));
+  const openPorts = finalStates.filter((s) => s.open).map((s) => s.port);
+  return { allClosed: openPorts.length === 0, openPorts };
+}
+
+async function waitForPort(url, proc = null, timeoutMs = STARTUP_TIMEOUT_MS) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (proc && proc.exitCode !== null) {
@@ -45,7 +102,7 @@ async function waitForPort(url, proc = null, timeoutMs = 60000) {
       await fetch(url);
       return;
     } catch {
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 250));
     }
   }
   throw new Error(`Timed out waiting for ${url}`);
@@ -62,29 +119,84 @@ function isDeniedError(err) {
 }
 
 // QE-17-04: Terminate the entire detached emulator process group cleanly (SIGTERM -> SIGKILL fallback).
-async function terminateProcessGroup(proc, graceMs = 4000) {
-  if (!proc || proc.pid == null || proc.exitCode !== null) return;
-  try {
-    process.kill(-proc.pid, 'SIGTERM');
-  } catch {
-    return;
+// Intentionally does NOT bail out when proc.exitCode !== null because detached descendants
+// (e.g. Java Firestore emulator) can outlive the direct npx wrapper process.
+export async function terminateProcessGroup(proc, { graceMs = 4000, forceWaitMs = 2000, pollMs = 100 } = {}) {
+  const pgid = proc?.pid ?? null;
+  const directChildAlreadyExited = proc?.exitCode !== null && proc?.exitCode !== undefined;
+  if (!pgid) {
+    return {
+      pgid: null,
+      directChildAlreadyExited,
+      groupAliveAfterCleanup: false,
+      escalatedToSigkill: false,
+      signalSent: false,
+    };
   }
 
-  const exited = await new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), graceMs);
-    proc.once('exit', () => {
-      clearTimeout(timer);
-      resolve(true);
+  if (process.platform === 'win32') {
+    await new Promise((resolve) => {
+      const killer = spawn('taskkill', ['/PID', String(pgid), '/T', '/F'], { stdio: 'ignore' });
+      killer.once('exit', () => resolve());
+      killer.once('error', () => resolve());
     });
-  });
+    return {
+      pgid,
+      directChildAlreadyExited,
+      groupAliveAfterCleanup: isProcessGroupAlive(pgid),
+      escalatedToSigkill: true,
+      signalSent: true,
+    };
+  }
 
-  if (!exited) {
-    try {
-      process.kill(-proc.pid, 'SIGKILL');
-    } catch {
-      // already exited
+  let signalSent = false;
+  try {
+    process.kill(-pgid, 'SIGTERM');
+    signalSent = true;
+  } catch (err) {
+    if (err?.code === 'ESRCH') {
+      return {
+        pgid,
+        directChildAlreadyExited,
+        groupAliveAfterCleanup: false,
+        escalatedToSigkill: false,
+        signalSent: false,
+      };
     }
   }
+
+  const waitUntilGroupGone = async (maxWaitMs) => {
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      if (!isProcessGroupAlive(pgid)) return true;
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
+    return !isProcessGroupAlive(pgid);
+  };
+
+  let gone = await waitUntilGroupGone(graceMs);
+  let escalatedToSigkill = false;
+
+  if (!gone) {
+    escalatedToSigkill = true;
+    try {
+      process.kill(-pgid, 'SIGKILL');
+      signalSent = true;
+    } catch (err) {
+      if (err?.code !== 'ESRCH') {
+        console.warn(`[QE-001] Failed to send SIGKILL to process group -${pgid}: ${err?.message || err}`);
+      }
+    }
+    gone = await waitUntilGroupGone(forceWaitMs);
+  }
+
+  return {
+    pgid,
+    directChildAlreadyExited,
+    groupAliveAfterCleanup: !gone,
+    escalatedToSigkill,
+    signalSent,
+  };
 }
 
 async function main() {
@@ -122,15 +234,25 @@ async function main() {
     if (adminApp) {
       await deleteAdminApp(adminApp).catch(() => {});
     }
-    await terminateProcessGroup(emulatorProc);
+    const teardown = await terminateProcessGroup(emulatorProc);
+    const portCheck = await waitForPortsClosed([AUTH_EMULATOR_PORT, FIRESTORE_EMULATOR_PORT], AUTH_EMULATOR_HOST, 5000);
+    console.log(
+      `[QE-001] Cleanup complete: pgid=${teardown.pgid} directExited=${teardown.directChildAlreadyExited} groupAlive=${teardown.groupAliveAfterCleanup} sigkill=${teardown.escalatedToSigkill} portsClosed=${portCheck.allClosed}`,
+    );
+    if (teardown.groupAliveAfterCleanup || !portCheck.allClosed) {
+      console.error(
+        `[QE-001] Cleanup warning: groupAlive=${teardown.groupAliveAfterCleanup}, openPorts=${JSON.stringify(portCheck.openPorts)}`,
+      );
+    }
     for (const f of ['firestore-debug.log', 'firebase-debug.log', 'ui-debug.log']) {
       fs.rmSync(path.join(rootDir, f), { force: true });
     }
   };
 
   const onSignal = (signal) => {
+    const exitCode = signal === 'SIGTERM' ? 143 : 130;
     console.warn(`[QE-001] Caught ${signal}, shutting down emulators...`);
-    cleanup().finally(() => process.exit(130));
+    cleanup().finally(() => process.exit(exitCode));
   };
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
@@ -504,7 +626,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error('[QE-001] FAILED:', err);
-  process.exit(1);
-});
+const isDirectRun = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error('[QE-001] FAILED:', err);
+    process.exit(1);
+  });
+}

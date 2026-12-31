@@ -9,6 +9,7 @@ on:
       - "firestore.rules"
       - "firebase.rules-emulator.json"
       - "scripts/run-qe-001-firestore-rules.mjs"
+      - "scripts/verify-qe-001-cleanup.mjs"
       - ".github/workflows/qe-firestore-rules.yml"
   workflow_dispatch:
 
@@ -41,3 +42,13 @@ jobs:
         run: npm ci
       - name: Run QE-001 Firestore Rules Emulator suite
         run: node scripts/run-qe-001-firestore-rules.mjs
+      - name: Verify QE-17-04 emulator process-group cleanup scenarios
+        run: node scripts/verify-qe-001-cleanup.mjs
+      - name: Upload QE-001 and QE-17-04 evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qe-001-evidence
+          path: |
+            docs/qe/evidence/qe-001-firestore-rules-report.json
+            docs/qe/evidence/qe-17-04-cleanup-report.json
