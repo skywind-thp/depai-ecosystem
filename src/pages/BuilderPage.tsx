@@ -10,6 +10,8 @@ import type { PuckPageData } from '../features/page-builder/puck/schema';
 import { PuckPageRenderer } from '../features/page-builder/puck/renderer';
 import { GrapesPageRenderer } from '../features/page-builder/grapesjs/renderer';
 import { exportGrapesProject } from '../features/page-builder/grapesjs/storage';
+import { CORE_PAGE_TEMPLATES, getCoreRoutePuckData } from '../features/core-ui';
+import type { CoreContentRoute } from '../features/core-ui/route-slot';
 
 type BuilderMode = 'puck' | 'grapesjs';
 type AccessState = 'checking' | 'allowed' | 'denied' | 'error';
@@ -243,6 +245,34 @@ export const BuilderPage: React.FC = () => {
           <button type="button" onClick={() => { setMode('grapesjs'); setPreview(false); }} disabled={!!activePage && activePage.engine !== 'grapesjs'} aria-pressed={mode === 'grapesjs'} className={mode === 'grapesjs' ? 'button-primary' : 'button-secondary'}>GrapesJS · Landing/Campaign</button>
         </div>
       </div>
+
+      {mode === 'puck' && !activePage && (
+        <div className="mb-5 rounded-2xl border border-cyan-400/20 bg-cyan-400/[0.04] p-4">
+          <div className="mb-3">
+            <h2 className="text-sm font-semibold text-white">DePAI Core page templates</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-400">Bắt đầu từ một trang hiện hữu. Template sử dụng trusted React route slot; logic và tương tác của trang gốc không bị chuyển thành HTML có thể chỉnh sửa.</p>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {CORE_PAGE_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                onClick={() => {
+                  setPuckData(getCoreRoutePuckData(template.route as CoreContentRoute));
+                  setTitle(template.label);
+                  setSlug(template.id);
+                  setPuckEditorKey((key) => key + 1);
+                  setPreview(false);
+                }}
+                className="rounded-xl border border-white/10 bg-slate-950/50 px-3 py-3 text-left transition hover:border-cyan-300/40 hover:bg-cyan-300/[0.06]"
+              >
+                <span className="block text-sm font-semibold text-slate-100">{template.label}</span>
+                <span className="mt-1 block text-xs leading-5 text-slate-400">{template.purpose}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {notice && <p role="status" className="mb-4 rounded-lg border border-teal-300/20 bg-teal-300/10 px-4 py-3 text-sm text-teal-100">{notice}</p>}
 
