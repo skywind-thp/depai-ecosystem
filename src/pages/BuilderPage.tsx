@@ -101,6 +101,7 @@ export const BuilderPage: React.FC = () => {
       catch { setNotice('Không thể nạp dữ liệu GrapesJS của trang.'); }
       pendingGrapesDataRef.current = null;
     }
+    resetGrapesOnUnmountRef.current = false;
     editor.BlockManager.add('depa-section', {
       label: 'DePAI section', category: 'DePAI',
       content: '<section style="padding:32px;background:#102235;color:#e2e8f0"><h2>New section</h2><p>Add your content here.</p></section>',
