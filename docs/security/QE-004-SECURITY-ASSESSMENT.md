@@ -11,14 +11,17 @@
 - **8/8 scope clarification:** Passing `8/8` means the **8 automated assessment groups implemented in this runner** passed — it does **not** claim completion of the entire Plan v2 matrix.
 - **Admin SDK bypass limitation:** Firebase Admin SDK bypasses `firestore.rules`; client-SDK Rules coverage (QE-001) does **not** prove backend Express authorization is secure.
 - **Not Assessed (no production access authorized):** Production Cloud Run Node runtime, IAM roles, ingress proxy chain, API key HTTP referrer restrictions, and full cross-origin CORS topology.
-- **Not Yet Tested in Node runner:** Headless browser rendering & live `<iframe sandbox>` DOM verification (`SEC-05-A/B`), and broader PII/credential paths beyond the tested synthetic inputs (`SEC-08`).
+- **Not Yet Tested in Node runner:**
+  - Cross-user `:slug`/`:version` resource substitution by an authorized caller (`SEC-02`; Page Builder pages are admin-only/global without per-user ownership, and resistance is **not** inferred from non-admin `403`).
+  - Headless browser rendering & live `<iframe sandbox>` DOM verification (`SEC-05-A/B`).
+  - Broader PII/credential paths beyond the tested synthetic inputs (`SEC-08`).
 
 ## Automated Runner Groups (`scripts/run-qe-004-security-assessment.mjs`)
 
 | Group ID | Domain | What Is Verified | Status |
 | --- | --- | --- | --- |
 | `SEC-01-B-ALL` | `SEC-01` | Transient Auth outage returns `503` across `POST /api/partner-requests`, `GET /api/my-requests`, and all 7 `/api/page-builder/**` routes | Automated |
-| `SEC-02-B-SPOOF` | `SEC-02` | Body/query spoofing (`ownerId`, `userId`, `admin: true`) ignored; non-admin gets `403` on `GET /api/admin/me` and **all 7** Page Builder routes/methods individually | Automated |
+| `SEC-02-B-SPOOF` | `SEC-02` | Unverified email denied (`403`); body/query spoofing (`ownerId`, `userId`, `admin: true`) ignored; non-admin gets `403` on `GET /api/admin/me` and **all 7** Page Builder routes/methods individually | Automated *(cross-user `:slug`/`:version` substitution marked `NOT TESTED`)* |
 | `SEC-04-A-CONTRACTS` | `SEC-04` | Malformed JSON (`400`) & oversized JSON (`413`) match `{ error: 'Invalid request.' }`; route-level `400` asserts own safe endpoint contracts | Automated |
 | `SEC-05-A-GRAPESJS` | `SEC-05` | Prohibited CSS (`@import`, `expression()`, `url()`) rejected `400`; unsafe HTML stripped; `rel="noopener noreferrer"` enforced on stored read-back | Automated (browser render `NOT YET TESTED`) |
 | `SEC-05-B-PUCK` | `SEC-05` | Excessive nesting (`>12`), prototype-pollution keys (`__proto__`), and oversized (`>450KB`) payloads rejected `400`; valid Puck read-back keeps independent schema | Automated (browser render `NOT YET TESTED`) |

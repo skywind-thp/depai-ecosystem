@@ -261,11 +261,14 @@ async function main() {
     testCases.push({
       id: meta.id,
       domain: meta.domain,
+      baselineSha: BASELINE_SHA,
       objective: meta.objective,
       preconditions: meta.preconditions || 'Local Express + isolated Auth/Firestore Emulators',
       environment: meta.environment || `${DEMO_PROJECT_ID} (127.0.0.1:${AUTH_PORT}/${FIRESTORE_PORT})`,
+      safeProcedure: meta.safeProcedure || `scripts/run-qe-004-security-assessment.mjs::${meta.id}`,
       expectedResult: meta.expectedResult,
       actualResult,
+      evidenceRef: meta.evidenceRef || `qe-004-evidence:docs/security/evidence/qe-004-security-report.json#${meta.id}`,
       status,
       error,
     });
@@ -284,6 +287,7 @@ async function main() {
     const users = [
       { uid: 'qe4-alice', email: 'alice@depai.test', emailVerified: true, displayName: 'Alice' },
       { uid: 'qe4-bob', email: 'bob@depai.test', emailVerified: true, displayName: 'Bob' },
+      { uid: 'qe4-unverified', email: 'unverified@depai.test', emailVerified: false, displayName: 'Unverified' },
       { uid: 'qe4-admin', email: 'admin@depai.test', emailVerified: true, displayName: 'Admin' },
     ];
     for (const u of users) {
@@ -301,6 +305,9 @@ async function main() {
     );
     const bobToken = await exchangeCustomToken(
       await adminAuth.createCustomToken('qe4-bob', { email: 'bob@depai.test', email_verified: true }),
+    );
+    const unverifiedToken = await exchangeCustomToken(
+      await adminAuth.createCustomToken('qe4-unverified', { email: 'unverified@depai.test', email_verified: false }),
     );
     const adminToken = await exchangeCustomToken(
       await adminAuth.createCustomToken('qe4-admin', { email: 'admin@depai.test', email_verified: true, admin: true }),
@@ -410,10 +417,18 @@ async function main() {
       {
         id: 'SEC-02-B-SPOOF',
         domain: 'SEC-02',
-        objective: 'Body/query spoofing of ownerId, userId, and admin flag is ignored; non-admin gets 403 on ALL 7 Page Builder routes individually',
-        expectedResult: 'ownerId derived from verified token; Bob query ownerId ignored; non-admin with spoofed admin:true gets 403 on every Page Builder route/method',
+        objective: 'Unverified email denied (403); body/query spoofing of ownerId, userId, and admin flag is ignored; non-admin gets 403 on ALL 7 Page Builder routes individually',
+        safeProcedure: 'Send POST /api/partner-requests as unverified user (expect 403) and as Alice with spoofed ownerId/userId/admin (expect token uid); GET /api/my-requests?ownerId=qe4-alice as Bob (expect empty); send all 7 Page Builder routes and GET /api/admin/me as non-admin Alice with spoofed admin/role (expect 403 each).',
+        expectedResult: 'unverified -> 403; ownerId derived from verified token; Bob query ownerId ignored; non-admin with spoofed admin:true gets 403 on every Page Builder route/method',
       },
       async () => {
+        const unverifiedPr = await httpJson(`${primary.baseUrl}/api/partner-requests`, {
+          method: 'POST',
+          headers: bearer(unverifiedToken),
+          body: { nodeId: 'HL-SEC-UNVERIFIED', ownerId: 'qe4-alice', admin: true },
+        });
+        assert.equal(unverifiedPr.status, 403);
+
         const pr = await httpJson(`${primary.baseUrl}/api/partner-requests`, {
           method: 'POST',
           headers: bearer(aliceToken),
@@ -454,6 +469,7 @@ async function main() {
         });
         assert.equal(adminMeSpoof.status, 403);
         return {
+          unverifiedPartnerStatus: unverifiedPr.status,
           partnerOwnerId: pr.json.ownerId,
           bobPartnerCount: bobIdor.json.partnerRequests.length,
           adminMeSpoofStatus: adminMeSpoof.status,
@@ -766,6 +782,7 @@ async function main() {
       },
       scopeNote: '8/8 reflects the 8 automated assessment groups executed in this runner; it does NOT claim completion of the entire Plan v2 matrix (see notYetTested).',
       notYetTested: [
+        'SEC-02 cross-user :slug/:version resource substitution by an authorized caller (Page Builder resources are admin-only/global without per-user ownership; not inferred from non-admin 403)',
         'SEC-05-A/B browser-rendered visual XSS and live iframe sandbox interaction (requires headless browser E2E)',
         'SEC-06 Cloud Run/IAM production posture, ingress proxy trust chain, API key HTTP referrer restrictions, and full cross-origin CORS topology (no production access authorized)',
         'SEC-08 broader PII/credential coverage beyond the tested synthetic email, phone, message, token, and error routes',
