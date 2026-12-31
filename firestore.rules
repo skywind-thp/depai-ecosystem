@@ -1,0 +1,258 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// based on firebase-blueprint.json:
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, 1..128 chars) - Firebase Auth UID
+//   - email: string (optional, <= 200 chars, valid email or empty) - User email address
+//   - displayName: string (optional, <= 120 chars) - Display name
+//   - photoURL: string (optional, <= 500 chars, http/https URL or empty) - Avatar URL
+//   - xp: int (required, 0..1000000) - Academy XP score
+//   - quizScore: int (required, 0..1000) - Smart Quiz correct answers count
+//   - completedLabs: list (optional, <= 50 items) - Completed virtual lab names
+//   - updatedAt: string (required, 1..40 chars, ISO 8601) - ISO timestamp of last update
+//
+// Collection: contact_inquiries
+// Document ID: {inquiryId}
+// Fields:
+//   - ticketId: string (required, 1..64 chars) - Generated ticket identifier
+//   - ownerId: string (required, 1..128 chars, == request.auth.uid on client create) - Submitter UID
+//   - name: string (required, 1..120 chars) - Full name
+//   - email: string (required, 3..200 chars, valid email) - Contact email
+//   - phone: string (optional, <= 60 chars) - Phone or Telegram handle
+//   - topic: string (required, 1..120 chars) - Inquiry category
+//   - message: string (required, 1..2000 chars) - Detailed message
+//   - status: string (required, <= 32 chars, 'OPEN' on create) - Ticket status
+//   - createdAt: string (required, 1..40 chars, ISO 8601) - ISO creation timestamp
+//
+// Collection: partner_requests
+// Document ID: {requestId}
+// Fields:
+//   - ownerId: string (required, 1..128 chars, == request.auth.uid on client create) - Requester UID
+//   - nodeId: string (required, 1..80 chars, ^[a-zA-Z0-9._-]+$) - Requested Node/Cluster ID
+//   - organization: string (optional, <= 150 chars) - Partner organization name
+//   - email: string (optional, <= 200 chars, valid email or empty) - Verified requester email
+//   - status: string (required, <= 32 chars, 'PENDING' on create) - Verification status
+//   - createdAt: string (required, 1..40 chars, ISO 8601) - ISO creation timestamp
+//
+// Note: Server Admin SDK bypasses these rules to handle ticket lifecycle
+// updates/deletions and unauthenticated submissions via the Express API.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated user.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user matches the specified userId.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns the existing document via ownerId.
+    function isDocOwnerByOwnerId() {
+      return isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // Validate a non-empty string within [minLen, maxLen].
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // Validate an optional string field (if present, must be string within maxLen).
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Validate email format using character classes ([.] and trailing -).
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 200 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    // Validate optional email field (may be absent, empty string, or valid email).
+    function isValidOptionalEmail(data, field) {
+      return !(field in data) ||
+        (data[field] is string &&
+          data[field].size() <= 200 &&
+          (data[field] == "" || isValidEmail(data[field])));
+    }
+
+    // Validate optional HTTP/HTTPS URL field (may be absent, empty string, or http/https URL).
+    function isValidOptionalUrl(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+          data[field].size() <= maxLen &&
+          (data[field] == "" ||
+            data[field].matches("^https://.*") ||
+            data[field].matches("^http://.*")));
+    }
+
+    // Validate ISO 8601 date string format (format check only).
+    function isValidDateString(dateStr) {
+      return isValidString(dateStr, 1, 40) &&
+        dateStr.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*Z?$");
+    }
+
+    // Validate a list with a maximum item count.
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    // Validate a node/cluster identifier matching ^[a-zA-Z0-9._-]+$.
+    function isValidNodeId(nodeId) {
+      return isValidString(nodeId, 1, 80) &&
+        nodeId.matches("^[a-zA-Z0-9._-]+$");
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    // Validate UserProfile document schema, types, and bounds.
+    function isValidUser(data) {
+      let allowedKeys = [
+        'uid',
+        'email',
+        'displayName',
+        'photoURL',
+        'xp',
+        'quizScore',
+        'completedLabs',
+        'updatedAt'
+      ];
+      let requiredKeys = ['uid', 'xp', 'quizScore', 'updatedAt'];
+
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidString(data.uid, 1, 128) &&
+        isValidOptionalEmail(data, 'email') &&
+        isValidOptionalString(data, 'displayName', 120) &&
+        isValidOptionalUrl(data, 'photoURL', 500) &&
+        data.xp is int && data.xp >= 0 && data.xp <= 1000000 &&
+        data.quizScore is int && data.quizScore >= 0 && data.quizScore <= 1000 &&
+        (!('completedLabs' in data) || isValidList(data.completedLabs, 50)) &&
+        isValidDateString(data.updatedAt);
+    }
+
+    // Validate ContactInquiry document schema, types, and bounds.
+    function isValidContactInquiry(data) {
+      let allowedKeys = [
+        'ticketId',
+        'ownerId',
+        'name',
+        'email',
+        'phone',
+        'topic',
+        'message',
+        'status',
+        'createdAt'
+      ];
+      let requiredKeys = [
+        'ticketId',
+        'ownerId',
+        'name',
+        'email',
+        'topic',
+        'message',
+        'status',
+        'createdAt'
+      ];
+
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidString(data.ticketId, 1, 64) &&
+        isValidString(data.ownerId, 1, 128) &&
+        isValidString(data.name, 1, 120) &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'phone', 60) &&
+        isValidString(data.topic, 1, 120) &&
+        isValidString(data.message, 1, 2000) &&
+        isValidString(data.status, 1, 32) &&
+        data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+        isValidDateString(data.createdAt);
+    }
+
+    // Validate PartnerRequest document schema, types, and bounds.
+    function isValidPartnerRequest(data) {
+      let allowedKeys = [
+        'ownerId',
+        'nodeId',
+        'organization',
+        'email',
+        'status',
+        'createdAt'
+      ];
+      let requiredKeys = ['ownerId', 'nodeId', 'status', 'createdAt'];
+
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidString(data.ownerId, 1, 128) &&
+        isValidNodeId(data.nodeId) &&
+        isValidOptionalString(data, 'organization', 150) &&
+        isValidOptionalEmail(data, 'email') &&
+        isValidString(data.status, 1, 32) &&
+        data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Per-user Academy profile and XP progress (owner-only read/write; contains PII).
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.uid == userId;
+      allow update: if isOwner(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(userId);
+    }
+
+    // Technical consultation and partnership inquiries.
+    // Client updates/deletes are denied; Admin SDK handles ticket lifecycle.
+    match /contact_inquiries/{inquiryId} {
+      allow read: if isDocOwnerByOwnerId();
+      allow create: if isAuthenticated() &&
+        isValidContactInquiry(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.status == 'OPEN';
+      allow update, delete: if false;
+    }
+
+    // Partner node verification requests.
+    // Client updates/deletes are denied; Admin SDK handles approval workflow.
+    match /partner_requests/{requestId} {
+      allow read: if isDocOwnerByOwnerId();
+      allow create: if isAuthenticated() &&
+        isValidPartnerRequest(request.resource.data) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.status == 'PENDING';
+      allow update, delete: if false;
+    }
+
+    // Default deny all unmatched paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

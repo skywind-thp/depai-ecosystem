@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ACADEMY_TIERS, VIRTUAL_LABS } from '../data/siteData';
+import { useAuth } from '../context/AuthContext';
 
 type Workspace = 'curriculum' | 'ide' | 'labs' | 'sbt';
 
@@ -37,6 +38,7 @@ const QUIZ_QUESTIONS = [
 ];
 
 export const AcademyPage: React.FC = () => {
+  const { user, profile, saveProgress } = useAuth();
   const [ws, setWs] = useState<Workspace>('curriculum');
   const [query, setQuery] = useState('');
   const [techFilter, setTechFilter] = useState('ALL');
@@ -45,7 +47,7 @@ export const AcademyPage: React.FC = () => {
   const [ideLang, setIdeLang] = useState<'C++' | 'Python' | 'SQL'>('C++');
   const [ideOutput, setIdeOutput] = useState('[WASM SANDBOX] Ready. Click "Chạy & Chấm Tự Động" to compile.');
   const [quizIdx, setQuizIdx] = useState(0);
-  const [quizScore, setQuizScore] = useState(0);
+  const [localQuizScore, setLocalQuizScore] = useState(0);
   const [quizSelected, setQuizSelected] = useState<number | null>(null);
   const [mentorOpen, setMentorOpen] = useState(false);
   const [mentorInput, setMentorInput] = useState('');
@@ -56,6 +58,9 @@ export const AcademyPage: React.FC = () => {
     },
   ]);
 
+  const quizScore = user ? Math.max(profile?.quizScore || 0, localQuizScore) : localQuizScore;
+  const totalXp = user ? profile?.xp ?? quizScore * 50 : quizScore * 50;
+
   const runSandbox = () => {
     setIdeOutput(
       `[clang++ -target wasm32-wasi -O3] Compiled in 142ms\n` +
@@ -64,13 +69,20 @@ export const AcademyPage: React.FC = () => {
         `[TEST 3/3] Volatile Purge 0x00 ... PASS (100% zeroized)\n` +
         `>>> SCORE: 100/100 (+50 XP)`
     );
+    if (user) {
+      saveProgress({ xpDelta: 50, completedLab: ws === 'labs' ? activeLab : undefined }).catch(console.error);
+    }
   };
 
   const answerQuiz = (optIdx: number) => {
     if (quizSelected !== null) return;
     setQuizSelected(optIdx);
     if (optIdx === QUIZ_QUESTIONS[quizIdx].answer) {
-      setQuizScore((s) => s + 1);
+      const next = localQuizScore + 1;
+      setLocalQuizScore(next);
+      if (user) {
+        saveProgress({ xpDelta: 50, quizScore: next }).catch(console.error);
+      }
     }
   };
 
@@ -111,7 +123,7 @@ export const AcademyPage: React.FC = () => {
             Tiếp: Bài 3
           </span>
           <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
-            Học viên · {quizScore * 50} XP
+            Học viên · {totalXp} XP{user ? ' (Sync)' : ''}
           </span>
         </div>
       </div>
@@ -373,7 +385,7 @@ export const AcademyPage: React.FC = () => {
             </p>
             <div className="p-4 rounded-xl bg-[#010409] border border-amber-400/30 font-mono text-xs space-y-1">
               <div className="text-amber-300">CREDENTIAL: DEPAI-ENG-2026</div>
-              <div className="text-slate-400">STATUS: IN PROGRESS ({quizScore * 50} XP)</div>
+              <div className="text-slate-400">STATUS: IN PROGRESS ({totalXp} XP)</div>
               <div className="text-emerald-400 flex items-center gap-1 pt-1">
                 <CheckCircle2 className="w-3.5 h-3.5" /> W3C Verifiable Credential Ready
               </div>

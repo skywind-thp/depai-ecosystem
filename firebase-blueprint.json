@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user profile and Academy learning progress.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address",
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Avatar URL",
+          "maxLength": 500
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Academy XP score",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "quizScore": {
+          "type": "integer",
+          "description": "Smart Quiz correct answers count",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "completedLabs": {
+          "type": "array",
+          "description": "Completed virtual lab names",
+          "maxItems": 50
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update",
+          "maxLength": 40
+        }
+      },
+      "required": ["uid", "xp", "quizScore", "updatedAt"]
+    },
+    "ContactInquiry": {
+      "title": "Contact Inquiry",
+      "description": "Technical consultation or partnership inquiry submitted via About page or backend API.",
+      "type": "object",
+      "properties": {
+        "ticketId": {
+          "type": "string",
+          "description": "Generated ticket identifier",
+          "maxLength": 64
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of submitter (or 'server-api' when submitted via backend API)",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "description": "Contact email",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "description": "Phone or Telegram handle",
+          "maxLength": 60
+        },
+        "topic": {
+          "type": "string",
+          "description": "Inquiry category",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "description": "Detailed message",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "description": "Ticket status",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ticketId", "ownerId", "name", "email", "topic", "message", "status", "createdAt"]
+    },
+    "PartnerRequest": {
+      "title": "Partner Node Request",
+      "description": "Node partner verification request submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of requester",
+          "maxLength": 128
+        },
+        "nodeId": {
+          "type": "string",
+          "description": "Requested partner Node/Cluster ID",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9._-]+$"
+        },
+        "organization": {
+          "type": "string",
+          "description": "Partner organization name",
+          "maxLength": 150
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified requester email",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "description": "Verification status",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": ["ownerId", "nodeId", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Per-user Academy profile and XP progress (owner-only read/write)."
+    },
+    "/contact_inquiries/{inquiryId}": {
+      "schema": "ContactInquiry",
+      "description": "Contact consultation tickets (server API or authenticated owner create; owner read)."
+    },
+    "/partner_requests/{requestId}": {
+      "schema": "PartnerRequest",
+      "description": "Partner node cluster verification requests (authenticated owner create/read)."
+    }
+  }
+}

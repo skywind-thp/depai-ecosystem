@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Cpu, Globe, GraduationCap, Hexagon, Layers, Map, Users, Building2 } from 'lucide-react';
+import { ChevronDown, Cpu, Globe, GraduationCap, Hexagon, Layers, LogIn, LogOut, Map, Users, Building2 } from 'lucide-react';
 import { Lang, RoutePath } from '../data/siteData';
+import { useAuth } from '../context/AuthContext';
 
 interface NavbarProps {
   route: RoutePath;
@@ -10,6 +11,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ route, navigate, lang, setLang }) => {
+  const { user, signInWithGoogle, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -163,8 +165,37 @@ export const Navbar: React.FC<NavbarProps> = ({ route, navigate, lang, setLang }
           </button>
         </nav>
 
-        {/* Language Toggle */}
+        {/* Auth & Language Toggle */}
         <div className="flex items-center gap-2">
+          {user ? (
+            <div className="flex items-center gap-2 px-2 py-1 rounded-full bg-white/5 border border-cyan-500/30 text-xs">
+              {user.photoURL ? (
+                <img src={user.photoURL} alt="" className="w-5 h-5 rounded-full" />
+              ) : (
+                <div className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center font-bold text-[10px]">
+                  {(user.displayName || user.email || 'U')[0].toUpperCase()}
+                </div>
+              )}
+              <span className="hidden sm:inline text-slate-200 max-w-[110px] truncate font-mono text-[11px]">
+                {user.displayName || user.email?.split('@')[0]}
+              </span>
+              <button
+                onClick={logout}
+                title={lang === 'VI' ? 'Đăng xuất' : 'Sign out'}
+                className="p-1 rounded-full text-slate-400 hover:text-rose-300 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={signInWithGoogle}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 text-xs font-medium transition cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{lang === 'VI' ? 'Đăng nhập' : 'Sign in'}</span>
+            </button>
+          )}
           <div className="flex items-center p-0.5 rounded-full bg-white/5 border border-white/10 font-mono text-xs">
             <button
               onClick={() => setLang('VI')}

@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Mail, MapPin, Send, ShieldCheck, User } from 'lucide-react';
 import { RoutePath } from '../data/siteData';
+import { useAuth } from '../context/AuthContext';
 
 interface AboutPageProps {
   navigate: (to: RoutePath) => void;
 }
 
 export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
+  const { user } = useAuth();
   const [tab, setTab] = useState<'vision' | 'founders' | 'values' | 'history'>('vision');
   const [form, setForm] = useState({
     name: '',
@@ -16,23 +18,36 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
     message: '',
   });
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
+  const [submittedPersisted, setSubmittedPersisted] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name || !form.email || !form.message) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (user) {
+        const token = await user.getIdToken();
+        headers['Authorization'] = `Bearer ${token}`;
+      }
       const res = await fetch('/api/contact', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(form),
       });
       const data = await res.json();
+      if (!res.ok) {
+        setSubmitError(data.error || 'Không thể gửi yêu cầu.');
+        return;
+      }
       setSubmittedTicket(data.ticketId || 'DEPAI-CONFIRMED');
+      setSubmittedPersisted(Boolean(data.persisted));
       setForm({ name: '', email: '', phone: '', topic: 'Triển khai Cụm Node DePIN', message: '' });
     } catch {
-      setSubmittedTicket('DEPAI-LOCAL-OK');
+      setSubmitError('Lỗi kết nối máy chủ. Vui lòng thử lại.');
     } finally {
       setSubmitting(false);
     }
@@ -207,7 +222,10 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
                 <CheckCircle2 className="w-5 h-5" />
                 <span>Đã tiếp nhận yêu cầu thành công!</span>
               </div>
-              <p className="text-xs font-mono text-slate-300">Mã hồ sơ: {submittedTicket}</p>
+              <p className="text-xs font-mono text-slate-300">
+                Mã hồ sơ: {submittedTicket}
+                {submittedPersisted ? ' · Đã lưu Firestore (depai-ecosystem-db)' : ' · Đã tiếp nhận qua API'}
+              </p>
               <button
                 onClick={() => setSubmittedTicket(null)}
                 className="text-xs text-cyan-300 underline cursor-pointer"
@@ -217,6 +235,11 @@ export const AboutPage: React.FC<AboutPageProps> = ({ navigate }) => {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {submitError && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200">
+                  {submitError}
+                </div>
+              )}
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-mono text-xs text-slate-400 mb-1.5">Họ Và Tên *</label>
