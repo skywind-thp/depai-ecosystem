@@ -12,6 +12,7 @@ export const puckConfig = {
   components: {
     Hero: {
       label: 'Hero section',
+      defaultProps: { title: 'Page headline', body: 'Describe this section.', cta: 'Learn more' },
       fields: {
         title: { type: 'text' as const, label: 'Tiêu đề' },
         body: { type: 'textarea' as const, label: 'Mô tả' },
@@ -28,6 +29,7 @@ export const puckConfig = {
     },
     Feature: {
       label: 'Feature card',
+      defaultProps: { title: 'Feature title', body: 'Describe this feature.' },
       fields: {
         title: { type: 'text' as const, label: 'Tiêu đề' },
         body: { type: 'textarea' as const, label: 'Nội dung' },
