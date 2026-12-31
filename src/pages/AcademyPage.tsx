@@ -102,7 +102,8 @@ export const AcademyPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">\n      <DataNotice compact />
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <DataNotice compact />
       {/* Academy Header */}
       <div className="cyber-card-glow rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
