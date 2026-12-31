@@ -81,7 +81,7 @@ export const BuilderPage: React.FC = () => {
   }, [access, loadPages]);
 
   useEffect(() => {
-    if (access !== 'allowed' || mode !== 'grapesjs' || preview || !grapesHostRef.current || grapesEditorRef.current) return;
+    if (access !== 'allowed' || mode !== 'grapesjs' || !grapesHostRef.current || grapesEditorRef.current) return;
     const editor = grapesjs.init({
       container: grapesHostRef.current,
       height: '680px',
@@ -110,7 +110,7 @@ export const BuilderPage: React.FC = () => {
     });
     grapesEditorRef.current = editor;
     return () => { editor.destroy(); grapesEditorRef.current = null; };
-  }, [access, mode, preview]);
+  }, [access, mode]);
 
   const currentPayload = useCallback(() => {
     if (mode === 'puck') return { slug, title, engine: mode, data: puckData };
@@ -256,14 +256,17 @@ export const BuilderPage: React.FC = () => {
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-white/10 bg-white">
-            {preview ? (
+            <div className={preview ? 'hidden' : 'block'}>
+              {mode === 'puck' ? (
+                <div className="depa-puck-editor min-h-[720px]"><Puck key={puckEditorKey} config={puckConfig as never} data={puckData as never} onChange={(next: unknown) => setPuckData(next as PuckPageData)} onPublish={(next: unknown) => save(true, next as PuckPageData)} /></div>
+              ) : <div className="depa-grapes-editor"><div ref={grapesHostRef}/></div>}
+            </div>
+            {preview && (
               <div className="min-h-[680px]">
                 <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><span className="text-sm font-semibold text-slate-800">Preview · {title}</span><button type="button" onClick={() => setPreview(false)} className="text-sm text-slate-600 hover:text-slate-950">Quay lại Editor</button></div>
                 {mode === 'puck' ? <div className="min-h-[640px] bg-white p-6"><PuckPageRenderer data={puckData}/></div> : <GrapesPageRenderer html={previewHtml} css={previewCss}/>}
               </div>
-            ) : mode === 'puck' ? (
-              <div className="depa-puck-editor min-h-[720px]"><Puck key={puckEditorKey} config={puckConfig as never} data={puckData as never} onChange={(next: unknown) => setPuckData(next as PuckPageData)} onPublish={(next: unknown) => save(true, next as PuckPageData)} /></div>
-            ) : <div className="depa-grapes-editor"><div ref={grapesHostRef}/></div>}
+            )}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="cyber-card p-4"><h2 className="text-sm font-semibold text-white">Storage isolation</h2><p className="mt-1 text-xs leading-5 text-slate-400">Puck lưu component data; GrapesJS lưu project data cùng HTML/CSS đã qua bộ lọc server. Mỗi page chỉ được gắn với một engine.</p></div>
