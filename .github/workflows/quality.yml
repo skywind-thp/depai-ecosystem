@@ -2,9 +2,9 @@ name: Quality gates
 
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: ["main", "refactor/**", "feature/**", "qe/**"]
   pull_request:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -20,18 +20,90 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout exact commit under test
         uses: actions/checkout@v4
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24.12.0
+          node-version: 22
           cache: npm
+
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Run dependency audit (production deps, read-only)
+        id: audit
+        run: |
+          mkdir -p docs/qe/evidence
+          npm audit --omit=dev --json > docs/qe/evidence/qe-003-npm-audit.json || true
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync("docs/qe/evidence/qe-003-npm-audit.json", "utf8"));
+            const v = data.metadata?.vulnerabilities || {};
+            console.log("Production audit counts:", JSON.stringify(v));
+          '
+
       - name: TypeScript validation
+        id: typecheck
         run: npm run typecheck
+
       - name: Repository smoke tests
+        id: tests
         run: npm test
+
       - name: Production build
+        id: build
         run: npm run build
+
+      - name: Write structured quality gate summary
+        if: always()
+        env:
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          TYPECHECK_OUTCOME: ${{ steps.typecheck.outcome }}
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref || '' }}
+        run: |
+          mkdir -p docs/qe/evidence
+          node -e '
+            const fs = require("node:fs");
+            let vulnSummary = null;
+            try {
+              const audit = JSON.parse(fs.readFileSync("docs/qe/evidence/qe-003-npm-audit.json", "utf8"));
+              vulnSummary = audit.metadata?.vulnerabilities || null;
+            } catch {}
+            const summary = {
+              taskId: "QE-003",
+              executedAt: new Date().toISOString(),
+              repository: process.env.GITHUB_REPOSITORY,
+              event: process.env.GITHUB_EVENT_NAME,
+              ref: process.env.GITHUB_REF,
+              testedSha: process.env.GITHUB_SHA,
+              prHeadSha: process.env.PR_HEAD_SHA || null,
+              prBaseRef: process.env.PR_BASE_REF || null,
+              runId: process.env.GITHUB_RUN_ID,
+              runUrl: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`,
+              nodeVersion: process.version,
+              steps: {
+                audit: process.env.AUDIT_OUTCOME,
+                typecheck: process.env.TYPECHECK_OUTCOME,
+                tests: process.env.TESTS_OUTCOME,
+                build: process.env.BUILD_OUTCOME,
+              },
+              productionVulnerabilities: vulnSummary,
+            };
+            fs.writeFileSync("docs/qe/evidence/qe-003-quality-summary.json", JSON.stringify(summary, null, 2));
+            console.log(JSON.stringify(summary, null, 2));
+          '
+
+      - name: Upload QE-003 quality gate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qe-003-quality-evidence
+          retention-days: 30
+          path: |
+            docs/qe/evidence/qe-003-quality-summary.json
+            docs/qe/evidence/qe-003-npm-audit.json
