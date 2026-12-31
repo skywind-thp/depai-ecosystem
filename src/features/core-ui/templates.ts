@@ -24,3 +24,23 @@ export const CORE_PAGE_TEMPLATES: readonly CorePageTemplate[] = [
 
 export const getCoreTemplate = (route: RoutePath): CorePageTemplate | undefined =>
   CORE_PAGE_TEMPLATES.find((template) => template.route === route);
+
+import type { PuckPageData } from '../page-builder/puck/schema';
+import type { CoreContentRoute } from './route-slot';
+
+const routeTitles: Record<CoreContentRoute, { eyebrow: string; title: string; description: string }> = {
+  '/corporate': { eyebrow: 'DEPAI ECOSYSTEM', title: 'Corporate overview', description: 'Main DePAI ecosystem landing experience.' },
+  '/tech': { eyebrow: 'TECHNOLOGY', title: 'DePAI technical architecture', description: 'Architecture layers, code examples and technical demonstrations.' },
+  '/roadmap': { eyebrow: 'ROADMAP', title: 'Product and engineering roadmap', description: 'Milestones, delivery phases and development priorities.' },
+  '/about': { eyebrow: 'ABOUT DEPAI', title: 'Organization and vision', description: 'Company, team and ecosystem information.' },
+  '/os': { eyebrow: 'ROBOTOS', title: 'DePAI RobotOS cockpit', description: 'Interactive RobotOS system demonstration.' },
+  '/academy': { eyebrow: 'MASTER ACADEMY', title: 'Physical AI engineering academy', description: 'Curriculum, learning workspaces and assessment demonstrations.' },
+};
+
+export const getCoreRoutePuckData = (route: CoreContentRoute): PuckPageData => {
+  const heading = routeTitles[route];
+  return {
+    root: { props: { title: heading.title } },
+    content: [{ type: 'CoreRoute', props: { id: `CoreRoute-${route.slice(1)}`, route } }],
+  };
+};
