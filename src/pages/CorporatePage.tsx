@@ -389,7 +389,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
                   </button>
                   <div
                       hidden={!isOpen}
-                      id={`corporate-faq-panel-${faq.id}`
+                      id={`corporate-faq-panel-${faq.id}`}
                       role="region"
                       aria-labelledby={`corporate-faq-trigger-${faq.id}`}
                       className="px-5 pb-5 pt-1 text-sm text-slate-300 space-y-3 border-t border-white/5"
