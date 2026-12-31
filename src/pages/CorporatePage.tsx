@@ -50,10 +50,10 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
         <div className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-cyan-500/10 blur-[120px] rounded-full" />
       </>}
 
-      <div className={section ? 'contents' : 'relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10'}>
+      <div className={section ? 'relative max-w-7xl mx-auto px-4 sm:px-6 py-4' : 'relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-20 space-y-10'}>
         {visible('hero') && <DataNotice />}
         {visible('hero') && (
-        {/* 1. HERO SECTION */}
+        
         <section className="grid lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-400/30 font-mono text-[11px] tracking-wider text-cyan-300">
@@ -133,7 +133,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
         )}
 
         {visible('kpi') && (
-        {/* 4-COLUMN KPI STRIP */}
+        
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { value: 'Demo', label: 'QUY MÔ MẠNG LƯỚI (MINH HỌA)', color: 'text-white' },
@@ -151,7 +151,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
         )}
 
         {visible('pillars') && (
-        {/* 2. CORE TECHNOLOGY PILLARS */}
+        
         <section className="space-y-8">
           <div className="text-center max-w-3xl mx-auto space-y-3">
             <div className="font-mono text-xs tracking-[0.2em] text-cyan-400 uppercase">
@@ -217,7 +217,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
         )}
 
         {visible('robotos') && (
-        {/* 3. DEPAI ROBOTOS (v5.0) */}
+        
         <section className="cyber-card-glow rounded-3xl p-8 sm:p-10 space-y-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="space-y-3 max-w-2xl">
@@ -259,7 +259,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
         )}
 
         {visible('rd-centers') && (
-        {/* 4. R&D CENTERS */}
+        
         <section className="space-y-6">
           <h3 className="font-display text-2xl sm:text-3xl font-bold text-white text-center">
             Trụ Sở Vận Hành &amp; Trung Tâm R&amp;D Chiến Lược
@@ -297,7 +297,7 @@ export const CorporatePage: React.FC<CorporatePageProps> = ({ navigate, lang, se
         )}
 
         {visible('faq') && (
-        {/* 5. INTERACTIVE FAQ */}
+        
         <section className="space-y-6">
           <div className="text-center space-y-2">
             <div className="font-mono text-xs tracking-[0.2em] text-cyan-400">
