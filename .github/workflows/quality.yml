@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Typecheck and production build
+    name: Typecheck, smoke tests and production build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,5 +31,7 @@ jobs:
         run: npm ci
       - name: TypeScript validation
         run: npm run typecheck
+      - name: Repository smoke tests
+        run: npm test
       - name: Production build
         run: npm run build
