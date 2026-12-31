@@ -291,8 +291,8 @@
       },
       "/os": {
         "rendered": true,
-        "hasH1": false,
-        "h1": "",
+        "hasH1": true,
+        "h1": "THIENPHONG [DePAI_OS] SIMULATION BUILD",
         "marker": "DePAI_OS",
         "markerFound": true,
         "textLength": 1194,
@@ -312,6 +312,17 @@
   },
   "consoleErrors": [
     "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "unexpectedConsoleErrors": [],
+  "expectedNegativeTestErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "failedResponses": [
+    {
+      "url": "http://127.0.0.1:4173/api/public/pages/draft-only",
+      "status": 404,
+      "expected": true
+    }
   ],
   "pageErrors": [],
   "screenshots": [

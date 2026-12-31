@@ -223,9 +223,14 @@ def main() -> int:
         "accessibility": {},
         "regression": {},
         "consoleErrors": [],
+        "unexpectedConsoleErrors": [],
+        "expectedNegativeTestErrors": [],
+        "failedResponses": [],
         "pageErrors": [],
         "screenshots": [],
     }
+
+    expect_negative_404 = {"active": False}
 
     with sync_playwright() as p:
         browser = p.chromium.launch(
@@ -283,8 +288,26 @@ def main() -> int:
             else:
                 route.continue_()
 
+        def on_console(msg):
+            if msg.type != "error":
+                return
+            report["consoleErrors"].append(msg.text)
+            if expect_negative_404["active"] and "404" in msg.text:
+                report["expectedNegativeTestErrors"].append(msg.text)
+            else:
+                report["unexpectedConsoleErrors"].append(msg.text)
+
+        def on_response(resp):
+            if resp.status >= 400:
+                report["failedResponses"].append({
+                    "url": resp.url,
+                    "status": resp.status,
+                    "expected": bool(expect_negative_404["active"] and "draft-only" in resp.url and resp.status == 404),
+                })
+
         page.route("**/api/**", handle_api)
-        page.on("console", lambda msg: report["consoleErrors"].append(msg.text) if msg.type == "error" else None)
+        page.on("console", on_console)
+        page.on("response", on_response)
         page.on("pageerror", lambda err: report["pageErrors"].append(str(err)))
 
         # 1. Visual QA across 5 required viewports
@@ -439,8 +462,12 @@ def main() -> int:
         page.goto(f"{BASE_URL}/#/page?slug=demo-published", wait_until="networkidle")
         page.wait_for_timeout(300)
         pub_ok = page.get_by_text("QA Published Content Verified").count() > 0
-        page.goto(f"{BASE_URL}/#/page?slug=draft-only", wait_until="networkidle")
-        page.wait_for_timeout(300)
+        expect_negative_404["active"] = True
+        try:
+            page.goto(f"{BASE_URL}/#/page?slug=draft-only", wait_until="networkidle")
+            page.wait_for_timeout(300)
+        finally:
+            expect_negative_404["active"] = False
         draft_blocked = page.get_by_text("Trang chưa được xuất bản").count() > 0
         report["regression"]["publicPageIsolation"] = {
             "publishedRendered": pub_ok,
