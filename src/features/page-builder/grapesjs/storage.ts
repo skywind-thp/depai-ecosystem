@@ -1,6 +1,6 @@
 import type { Editor as GrapesEditor } from 'grapesjs';
 
-export type GrapesPageSnapshot = { html: string; css: string };
+import type { GrapesPageSnapshot } from './schema';
 
 export function exportGrapesProject(editor: GrapesEditor): GrapesPageSnapshot {
   return {
