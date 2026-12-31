@@ -91,7 +91,7 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate, section }) =
       )}
 
       {visible('workspace') && (
-
+      <>
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'timeline', label: '1. Dòng Thời Gian Trực Quan (Timeline)' },
@@ -237,6 +237,7 @@ export const RoadmapPage: React.FC<RoadmapPageProps> = ({ navigate, section }) =
           })}
         </div>
       )}
+      </>
       )}
 
     </div>
