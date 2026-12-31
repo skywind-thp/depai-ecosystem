@@ -1,61 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Puck, Render } from '@puckeditor/core';
+import { Puck } from '@puckeditor/core';
 import type { Editor as GrapesEditor } from 'grapesjs';
 import grapesjs from 'grapesjs';
 import '@puckeditor/core/puck.css';
 import 'grapesjs/dist/css/grapes.min.css';
 import { useAuth } from '../context/AuthContext';
+import { defaultPuckData, puckConfig, PuckPageData } from '../features/page-builder/puck/schema';
+import { PuckPageRenderer } from '../features/page-builder/puck/renderer';
+import { GrapesPageRenderer } from '../features/page-builder/grapesjs/renderer';
+import { GrapesProjectData } from '../features/page-builder/grapesjs/schema';
+import { exportGrapesProject } from '../features/page-builder/grapesjs/storage';
 
 type BuilderMode = 'puck' | 'grapesjs';
 type AccessState = 'checking' | 'allowed' | 'denied' | 'error';
 type PageSummary = { slug: string; title: string; engine: BuilderMode; status: string; version: number; updatedAt: string };
 type VersionEntry = { version: number; title: string; engine: BuilderMode; createdAt: string; createdBy: string; action: string; restoredFrom?: number };
-type PuckPageData = { content: Array<{ type: string; props: Record<string, unknown> }>; root: { props: Record<string, unknown> }; [key: string]: unknown };
-type GrapesProjectData = Record<string, unknown>;
-type PageSnapshot = { slug: string; title: string; engine: BuilderMode; draft: { data: PuckPageData | GrapesProjectData; html?: string; css?: string }; status: string; version: number };
-
-const defaultPuckData: PuckPageData = {
-  content: [
-    { type: 'Hero', props: { id: 'Hero-1', title: 'Build the DePAI experience', body: 'Compose responsive React pages from reusable, governed components.', cta: 'Explore the ecosystem' } },
-    { type: 'Feature', props: { id: 'Feature-1', title: 'Component-driven design', body: 'Use consistent sections and content blocks across the DePAI website.' } },
-  ],
-  root: { props: { title: 'DePAI page draft' } },
-};
-
-const puckConfig = {
-  components: {
-    Hero: {
-      label: 'Hero section',
-      fields: {
-        title: { type: 'text' as const, label: 'Tiêu đề' },
-        body: { type: 'textarea' as const, label: 'Mô tả' },
-        cta: { type: 'text' as const, label: 'Nhãn nút' },
-      },
-      render: ({ title, body, cta }: { title: string; body: string; cta: string }) => (
-        <section className="rounded-2xl border border-teal-300/20 bg-slate-900 px-8 py-14 text-center text-white">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[.2em] text-teal-300">DePAI Ecosystem</p>
-          <h1 className="text-3xl font-bold sm:text-5xl">{title}</h1>
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-300">{body}</p>
-          {cta && <span className="mt-7 inline-flex rounded-lg bg-teal-300 px-5 py-3 text-sm font-semibold text-slate-950">{cta}</span>}
-        </section>
-      ),
-    },
-    Feature: {
-      label: 'Feature card',
-      fields: {
-        title: { type: 'text' as const, label: 'Tiêu đề' },
-        body: { type: 'textarea' as const, label: 'Nội dung' },
-      },
-      render: ({ title, body }: { title: string; body: string }) => (
-        <article className="rounded-xl border border-white/10 bg-slate-900 p-6 text-white">
-          <h2 className="text-lg font-semibold text-teal-200">{title}</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-300">{body}</p>
-        </article>
-      ),
-    },
-  },
-};
-
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const BuilderPage: React.FC = () => {
@@ -150,9 +109,9 @@ export const BuilderPage: React.FC = () => {
   const currentPayload = useCallback(() => {
     if (mode === 'puck') return { slug, title, engine: mode, data: puckData };
     const editor = grapesEditorRef.current;
-    const data = editor ? editor.getProjectData() as GrapesProjectData : grapesData;
-    if (!data) throw new Error('GrapesJS editor chưa sẵn sàng.');
-    return { slug, title, engine: mode, data, html: editor?.getHtml() || '', css: editor?.getCss() || '' };
+    if (editor) return { slug, title, engine: mode, ...exportGrapesProject(editor) };
+    if (!grapesData) throw new Error('GrapesJS editor chưa sẵn sàng.');
+    return { slug, title, engine: mode, data: grapesData, html: '', css: '' };
   }, [mode, slug, title, puckData, grapesData]);
 
   const save = useCallback(async (publish = false) => {
@@ -284,10 +243,10 @@ export const BuilderPage: React.FC = () => {
             {preview ? (
               <div className="min-h-[680px]">
                 <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><span className="text-sm font-semibold text-slate-800">Preview · {title}</span><button type="button" onClick={() => setPreview(false)} className="text-sm text-slate-600 hover:text-slate-950">Quay lại Editor</button></div>
-                {mode === 'puck' ? <div className="min-h-[640px] bg-white p-6"><Render config={puckConfig} data={puckData as Parameters<typeof Render>[0]['data']} /></div> : <iframe title="GrapesJS sanitized preview" sandbox="allow-same-origin" srcDoc={previewHtml} className="h-[680px] w-full border-0"/>}
+                {mode === 'puck' ? <div className="min-h-[640px] bg-white p-6"><PuckPageRenderer data={puckData}/></div> : <GrapesPageRenderer html={previewHtml.match(/<body>([\\s\\S]*)<\\/body>/)?.[1] || ''} css={previewHtml.match(/<style>body\\{margin:0;font-family:Arial,sans-serif\\}([\\s\\S]*?)<\\/style>/)?.[1] || ''}/>}
               </div>
             ) : mode === 'puck' ? (
-              <div className="depa-puck-editor min-h-[720px]"><Puck config={puckConfig} data={puckData as Parameters<typeof Puck>[0]['data']} onChange={(next) => setPuckData(next as PuckPageData)} onPublish={(next) => { setPuckData(next as PuckPageData); void save(false); }} /></div>
+              <div className="depa-puck-editor min-h-[720px]"><Puck config={puckConfig} data={puckData as Parameters<typeof Puck>[0]['data']} onChange={(next) => setPuckData(next as PuckPageData)} /></div>
             ) : <div className="depa-grapes-editor"><div ref={grapesHostRef}/></div>}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
