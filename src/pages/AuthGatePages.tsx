@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { addDoc, collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { ExternalLink, Lock, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -64,17 +64,15 @@ export const PartnerGatePage: React.FC = () => {
         }
       }
 
-      const payload = {
-        ownerId: activeUser.uid,
-        nodeId: cleanNodeId,
-        organization: organization.trim().slice(0, 150),
-        email: (activeUser.email || '').slice(0, 200),
-        status: 'PENDING',
-        createdAt: new Date().toISOString(),
-      };
-
-      const ref = await addDoc(collection(db, 'partner_requests'), payload);
-      setStatus(`Đã gửi yêu cầu xác thực Node "${cleanNodeId}" (Mã Firestore: ${ref.id}).`);
+      const idToken = await activeUser.getIdToken();
+      const response = await fetch('/api/partner-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ nodeId: cleanNodeId, organization: organization.trim().slice(0, 150) }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Không thể gửi yêu cầu xác thực Node.');
+      setStatus(`Đã gửi yêu cầu xác thực Node "${cleanNodeId}".`);
       setNodeId('');
       setOrganization('');
     } catch (err) {
@@ -193,7 +191,21 @@ export const PartnerGatePage: React.FC = () => {
 };
 
 export const AdminGatePage: React.FC = () => {
+  const [adminStatus, setAdminStatus] = useState<'checking' | 'allowed' | 'denied' | 'error'>('checking');
+
   const { user, signInWithGoogle, logout, authError, needsExternalBrowser, standaloneUrl } = useAuth();
+
+  useEffect(() => {
+    let active = true;
+    if (!user) { setAdminStatus('denied'); return () => { active = false; }; }
+    user.getIdToken().then((token) => fetch('/api/admin/me', {
+      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
+    })).then((response) => {
+      if (active) setAdminStatus(response.ok ? 'allowed' : response.status === 403 ? 'denied' : 'error');
+    }).catch(() => { if (active) setAdminStatus('error'); });
+    return () => { active = false; };
+  }, [user]);
+
 
   return (
     <div className="min-h-[72vh] flex items-center justify-center px-4 py-12">
@@ -222,9 +234,10 @@ export const AdminGatePage: React.FC = () => {
               <div className="text-slate-300">{user.email}</div>
               <div className="text-slate-500 truncate">UID: {user.uid}</div>
             </div>
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-200">
-              Quyền ghi dữ liệu CMS quản trị toàn cục yêu cầu phân quyền IAM / Custom Claim ở phía server.
-            </div>
+            {adminStatus === 'checking' && <p role="status" className="text-xs text-slate-400">Đang kiểm tra quyền quản trị...</p>}
+            {adminStatus === 'denied' && <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-xs text-rose-200">Tài khoản chưa được cấp quyền quản trị (Firebase custom claim admin=true).</div>}
+            {adminStatus === 'error' && <div role="alert" className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200">Không thể xác minh quyền quản trị. Vui lòng thử lại.</div>}
+            {adminStatus === 'allowed' && <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">Đã xác minh quyền quản trị phía máy chủ.</div>}
             <button
               onClick={logout}
               className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-medium transition cursor-pointer"
