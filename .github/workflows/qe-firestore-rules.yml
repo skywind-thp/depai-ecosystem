@@ -1,0 +1,43 @@
+name: QE-001 Firestore Rules Emulator
+
+on:
+  push:
+    branches: ["qe/**"]
+  pull_request:
+    branches: ["feature/grapesjs-puck-page-builder", "main"]
+    paths:
+      - "firestore.rules"
+      - "firebase.rules-emulator.json"
+      - "scripts/run-qe-001-firestore-rules.mjs"
+      - ".github/workflows/qe-firestore-rules.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qe-rules-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firestore-rules-emulator:
+    name: Firestore Rules Emulator Tests (QE-001)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run QE-001 Firestore Rules Emulator suite
+        run: node scripts/run-qe-001-firestore-rules.mjs

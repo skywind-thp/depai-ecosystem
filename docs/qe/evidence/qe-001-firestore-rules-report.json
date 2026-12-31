@@ -1,11 +1,12 @@
 {
   "taskId": "QE-001",
-  "executedAt": "2026-12-31T19:29:47.019Z",
+  "executedAt": "2026-12-31T19:37:19.763Z",
+  "projectId": "demo-depai-qe-001",
   "environment": "Firebase Auth Emulator (127.0.0.1:9099) + Firestore Emulator (127.0.0.1:8080) with firestore.rules AS-IS",
   "rulesModified": false,
   "summary": {
-    "total": 52,
-    "passed": 52,
+    "total": 53,
+    "passed": 53,
     "failed": 0
   },
   "results": [
@@ -175,6 +176,15 @@
       "id": "USR-19",
       "collection": "users",
       "description": "Observation: owner create with forged email different from token.email",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "USR-19B",
+      "collection": "users",
+      "description": "Observation: owner update with forged email different from token.email",
       "expected": "ALLOW",
       "actual": "ALLOW",
       "pass": true,
@@ -483,7 +493,7 @@
       "id": "OBS-01",
       "category": "hardening-proposal",
       "collection": "users",
-      "detail": "users/{userId} allows setting email different from request.auth.token.email on create/update (verified by USR-19)."
+      "detail": "users/{userId} allows setting email different from request.auth.token.email on both create (USR-19) and update (USR-19B)."
     },
     {
       "id": "OBS-02",

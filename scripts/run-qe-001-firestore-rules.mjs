@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { deleteApp, initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, signInWithCustomToken, signOut } from 'firebase/auth';
+import { connectAuthEmulator, getAuth, signInWithCustomToken } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
   deleteDoc,
@@ -13,18 +13,34 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { initFirebaseAdmin, loadFirebaseConfig } from '../server/config/firebase-admin.js';
+import { initializeApp as initAdminApp, deleteApp as deleteAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
 const rootDir = process.cwd();
 const evidenceDir = path.join(rootDir, 'docs', 'qe', 'evidence');
 fs.mkdirSync(evidenceDir, { recursive: true });
 
-process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
-process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+// QE-17-02: Fixed synthetic demo-* project ID; never loads production config or credentials.
+const DEMO_PROJECT_ID = 'demo-depai-qe-001';
+const DEMO_CLIENT_CONFIG = {
+  projectId: DEMO_PROJECT_ID,
+  apiKey: 'demo-api-key',
+  authDomain: `${DEMO_PROJECT_ID}.firebaseapp.com`,
+};
+const AUTH_EMULATOR_HOST = '127.0.0.1';
+const AUTH_EMULATOR_PORT = 9099;
+const FIRESTORE_EMULATOR_HOST = '127.0.0.1';
+const FIRESTORE_EMULATOR_PORT = 8080;
 
-async function waitForPort(url, timeoutMs = 60000) {
+process.env.FIREBASE_AUTH_EMULATOR_HOST = `${AUTH_EMULATOR_HOST}:${AUTH_EMULATOR_PORT}`;
+process.env.FIRESTORE_EMULATOR_HOST = `${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}`;
+
+async function waitForPort(url, proc = null, timeoutMs = 60000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (proc && proc.exitCode !== null) {
+      throw new Error(`Emulator process exited early with code ${proc.exitCode} while waiting for ${url}`);
+    }
     try {
       await fetch(url);
       return;
@@ -38,14 +54,41 @@ async function waitForPort(url, timeoutMs = 60000) {
 function isDeniedError(err) {
   const code = err?.code || '';
   const msg = err?.message || '';
-  return code === 'permission-denied' || msg.includes('PERMISSION_DENIED') || msg.includes('Missing or insufficient permissions');
+  return (
+    code === 'permission-denied' ||
+    msg.includes('PERMISSION_DENIED') ||
+    msg.includes('Missing or insufficient permissions')
+  );
+}
+
+// QE-17-04: Terminate the entire detached emulator process group cleanly (SIGTERM -> SIGKILL fallback).
+async function terminateProcessGroup(proc, graceMs = 4000) {
+  if (!proc || proc.pid == null || proc.exitCode !== null) return;
+  try {
+    process.kill(-proc.pid, 'SIGTERM');
+  } catch {
+    return;
+  }
+
+  const exited = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), graceMs);
+    proc.once('exit', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+
+  if (!exited) {
+    try {
+      process.kill(-proc.pid, 'SIGKILL');
+    } catch {
+      // already exited
+    }
+  }
 }
 
 async function main() {
-  const firebaseConfig = loadFirebaseConfig(rootDir);
-  if (!firebaseConfig) throw new Error('firebase-applet-config.json missing');
-
-  console.log('[QE-001] Starting isolated Auth + Firestore Emulators...');
+  console.log(`[QE-001] Starting isolated Auth + Firestore Emulators (project=${DEMO_PROJECT_ID})...`);
   const emulatorProc = spawn(
     'npx',
     [
@@ -55,24 +98,55 @@ async function main() {
       '--config',
       'firebase.rules-emulator.json',
       '--project',
-      firebaseConfig.projectId,
+      DEMO_PROJECT_ID,
       '--only',
       'auth,firestore',
     ],
-    { cwd: rootDir, stdio: 'inherit' },
+    {
+      cwd: rootDir,
+      stdio: 'inherit',
+      detached: true,
+    },
   );
 
+  let cleanedUp = false;
+  let adminApp = null;
   const clientApps = [];
   const results = [];
   const observations = [];
 
+  const cleanup = async () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    await Promise.allSettled(clientApps.map((app) => deleteApp(app)));
+    if (adminApp) {
+      await deleteAdminApp(adminApp).catch(() => {});
+    }
+    await terminateProcessGroup(emulatorProc);
+    for (const f of ['firestore-debug.log', 'firebase-debug.log', 'ui-debug.log']) {
+      fs.rmSync(path.join(rootDir, f), { force: true });
+    }
+  };
+
+  const onSignal = (signal) => {
+    console.warn(`[QE-001] Caught ${signal}, shutting down emulators...`);
+    cleanup().finally(() => process.exit(130));
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
   async function createClient(name, customToken = null) {
-    const app = initializeApp(firebaseConfig, `qe001-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+    const app = initializeApp(
+      DEMO_CLIENT_CONFIG,
+      `qe001-${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    );
     clientApps.push(app);
     const db = getFirestore(app);
-    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+    connectFirestoreEmulator(db, FIRESTORE_EMULATOR_HOST, FIRESTORE_EMULATOR_PORT);
     const auth = getAuth(app);
-    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    connectAuthEmulator(auth, `http://${AUTH_EMULATOR_HOST}:${AUTH_EMULATOR_PORT}`, {
+      disableWarnings: true,
+    });
     if (customToken) {
       await signInWithCustomToken(auth, customToken);
     }
@@ -99,14 +173,12 @@ async function main() {
   }
 
   try {
-    await waitForPort('http://127.0.0.1:9099/');
-    await waitForPort('http://127.0.0.1:8080/');
+    await waitForPort(`http://${AUTH_EMULATOR_HOST}:${AUTH_EMULATOR_PORT}/`, emulatorProc);
+    await waitForPort(`http://${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}/`, emulatorProc);
     console.log('[QE-001] Emulators ready.');
 
-    // Initialize Admin SDK against emulator (note: emulator client uses default DB '(default)' rules)
-    const adminConfig = { ...firebaseConfig, firestoreDatabaseId: '(default)' };
-    const { adminAuth, adminDb } = initFirebaseAdmin(adminConfig);
-    if (!adminAuth || !adminDb) throw new Error('Admin SDK failed to init against emulators');
+    adminApp = initAdminApp({ projectId: DEMO_PROJECT_ID }, `qe001-admin-${Date.now()}`);
+    const adminAuth = getAdminAuth(adminApp);
 
     const users = [
       { uid: 'qe-alice', email: 'alice@depai.test', emailVerified: true, displayName: 'Alice Verified' },
@@ -126,10 +198,23 @@ async function main() {
     }
     await adminAuth.setCustomUserClaims('qe-admin', { admin: true });
 
-    const aliceToken = await adminAuth.createCustomToken('qe-alice', { email: 'alice@depai.test', email_verified: true });
-    const bobToken = await adminAuth.createCustomToken('qe-bob', { email: 'bob@depai.test', email_verified: true });
-    const unverifiedToken = await adminAuth.createCustomToken('qe-unverified', { email: 'unverified@depai.test', email_verified: false });
-    const adminToken = await adminAuth.createCustomToken('qe-admin', { email: 'admin@depai.test', email_verified: true, admin: true });
+    const aliceToken = await adminAuth.createCustomToken('qe-alice', {
+      email: 'alice@depai.test',
+      email_verified: true,
+    });
+    const bobToken = await adminAuth.createCustomToken('qe-bob', {
+      email: 'bob@depai.test',
+      email_verified: true,
+    });
+    const unverifiedToken = await adminAuth.createCustomToken('qe-unverified', {
+      email: 'unverified@depai.test',
+      email_verified: false,
+    });
+    const adminToken = await adminAuth.createCustomToken('qe-admin', {
+      email: 'admin@depai.test',
+      email_verified: true,
+      admin: true,
+    });
 
     const unauth = await createClient('unauth');
     const alice = await createClient('alice', aliceToken);
@@ -144,7 +229,13 @@ async function main() {
       getDoc(doc(unauth.db, 'users', 'qe-alice')),
     );
     await runCase('USR-02', 'users', 'Unauthenticated create users/qe-alice denied', 'DENY', () =>
-      setDoc(doc(unauth.db, 'users', 'qe-alice'), { uid: 'qe-alice', xp: 0, quizScore: 0, completedLabs: [], updatedAt: validTs }),
+      setDoc(doc(unauth.db, 'users', 'qe-alice'), {
+        uid: 'qe-alice',
+        xp: 0,
+        quizScore: 0,
+        completedLabs: [],
+        updatedAt: validTs,
+      }),
     );
     await runCase('USR-03', 'users', 'Owner create valid profile with zero scores allowed', 'ALLOW', () =>
       setDoc(doc(alice.db, 'users', 'qe-alice'), {
@@ -159,25 +250,65 @@ async function main() {
       }),
     );
     await runCase('USR-04', 'users', 'Owner create with non-zero xp denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', xp: 100, quizScore: 0, completedLabs: [], updatedAt: validTs }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        xp: 100,
+        quizScore: 0,
+        completedLabs: [],
+        updatedAt: validTs,
+      }),
     );
     await runCase('USR-05', 'users', 'Owner create with non-zero quizScore denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', xp: 0, quizScore: 5, completedLabs: [], updatedAt: validTs }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        xp: 0,
+        quizScore: 5,
+        completedLabs: [],
+        updatedAt: validTs,
+      }),
     );
     await runCase('USR-06', 'users', 'Owner create with non-empty completedLabs denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', xp: 0, quizScore: 0, completedLabs: ['lab-1'], updatedAt: validTs }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        xp: 0,
+        quizScore: 0,
+        completedLabs: ['lab-1'],
+        updatedAt: validTs,
+      }),
     );
     await runCase('USR-07', 'users', 'Owner create with extra unknown field denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', xp: 0, quizScore: 0, updatedAt: validTs, role: 'admin' }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        xp: 0,
+        quizScore: 0,
+        updatedAt: validTs,
+        role: 'admin',
+      }),
     );
     await runCase('USR-08', 'users', 'Owner create with javascript: photoURL denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', xp: 0, quizScore: 0, updatedAt: validTs, photoURL: 'javascript:alert(1)' }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        xp: 0,
+        quizScore: 0,
+        updatedAt: validTs,
+        photoURL: 'javascript:alert(1)',
+      }),
     );
     await runCase('USR-09', 'users', 'Owner create with invalid non-ISO updatedAt denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', xp: 0, quizScore: 0, updatedAt: 'not-a-date' }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        xp: 0,
+        quizScore: 0,
+        updatedAt: 'not-a-date',
+      }),
     );
     await runCase('USR-10', 'users', 'Owner create with mismatched uid field denied', 'DENY', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-alice', xp: 0, quizScore: 0, updatedAt: validTs }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-alice',
+        xp: 0,
+        quizScore: 0,
+        updatedAt: validTs,
+      }),
     );
     await runCase('USR-11', 'users', 'Owner read own profile allowed', 'ALLOW', () =>
       getDoc(doc(alice.db, 'users', 'qe-alice')),
@@ -204,13 +335,27 @@ async function main() {
       deleteDoc(doc(bob.db, 'users', 'qe-alice')),
     );
     await runCase('USR-19', 'users', 'Observation: owner create with forged email different from token.email', 'ALLOW', () =>
-      setDoc(doc(bob.db, 'users', 'qe-bob'), { uid: 'qe-bob', email: 'forged@evil.test', xp: 0, quizScore: 0, completedLabs: [], updatedAt: validTs }),
+      setDoc(doc(bob.db, 'users', 'qe-bob'), {
+        uid: 'qe-bob',
+        email: 'forged@evil.test',
+        xp: 0,
+        quizScore: 0,
+        completedLabs: [],
+        updatedAt: validTs,
+      }),
+    );
+    // QE-17-03: Distinct owner-update assertion matching OBS-01 claim.
+    await runCase('USR-19B', 'users', 'Observation: owner update with forged email different from token.email', 'ALLOW', () =>
+      updateDoc(doc(bob.db, 'users', 'qe-bob'), {
+        email: 'forged-update@evil.test',
+        updatedAt: validTs,
+      }),
     );
     observations.push({
       id: 'OBS-01',
       category: 'hardening-proposal',
       collection: 'users',
-      detail: 'users/{userId} allows setting email different from request.auth.token.email on create/update (verified by USR-19).',
+      detail: 'users/{userId} allows setting email different from request.auth.token.email on both create (USR-19) and update (USR-19B).',
     });
     await runCase('USR-20', 'users', 'Observation: owner delete own profile currently allowed (enables self-reset)', 'ALLOW', () =>
       deleteDoc(doc(bob.db, 'users', 'qe-bob')),
@@ -339,7 +484,8 @@ async function main() {
     const report = {
       taskId: 'QE-001',
       executedAt: new Date().toISOString(),
-      environment: 'Firebase Auth Emulator (127.0.0.1:9099) + Firestore Emulator (127.0.0.1:8080) with firestore.rules AS-IS',
+      projectId: DEMO_PROJECT_ID,
+      environment: `Firebase Auth Emulator (${AUTH_EMULATOR_HOST}:${AUTH_EMULATOR_PORT}) + Firestore Emulator (${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}) with firestore.rules AS-IS`,
       rulesModified: false,
       summary: { total: results.length, passed, failed },
       results,
@@ -352,11 +498,9 @@ async function main() {
 
     assert.equal(failed, 0, `QE-001 had ${failed} failed rule assertions`);
   } finally {
-    await Promise.allSettled(clientApps.map((app) => deleteApp(app)));
-    emulatorProc.kill('SIGTERM');
-    for (const f of ['firestore-debug.log', 'firebase-debug.log', 'ui-debug.log']) {
-      fs.rmSync(path.join(rootDir, f), { force: true });
-    }
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
+    await cleanup();
   }
 }
 
