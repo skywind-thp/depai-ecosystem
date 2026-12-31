@@ -37,29 +37,47 @@ app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(express.json({ limit: '32kb', strict: true }));
 
-const rateBuckets = new Map();
 function rateLimit({ windowMs = 60_000, max = 30 } = {}) {
-  return (req, res, next) => {
-    const key = req.ip || req.socket.remoteAddress || 'unknown';
+  return async (req, res, next) => {
+    // Cloud Run may serve requests across multiple instances. Use a shared
+    // Firestore counter so the limit is enforced consistently across instances.
+    if (!adminDb) {
+      return res.status(503).json({ error: 'Request protection service is temporarily unavailable.' });
+    }
+
     const now = Date.now();
-    let entry = rateBuckets.get(key);
-    if (!entry || now - entry.startedAt >= windowMs) {
-      entry = { startedAt: now, count: 0 };
-      rateBuckets.set(key, entry);
-    }
-    entry.count += 1;
-    res.setHeader('RateLimit-Limit', String(max));
-    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - entry.count)));
-    if (entry.count > max) {
-      res.setHeader('Retry-After', String(Math.ceil((windowMs - (now - entry.startedAt)) / 1000)));
-      return res.status(429).json({ error: 'Too many requests. Please try again later.' });
-    }
-    if (rateBuckets.size > 5000) {
-      for (const [bucketKey, bucket] of rateBuckets) {
-        if (now - bucket.startedAt > windowMs) rateBuckets.delete(bucketKey);
+    const windowStart = Math.floor(now / windowMs) * windowMs;
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const key = crypto.createHash('sha256').update(`${ip}:${req.baseUrl}${req.path}`).digest('hex');
+    const reference = adminDb.collection('_api_rate_limits').doc(key);
+
+    try {
+      const result = await adminDb.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(reference);
+        const current = snapshot.exists ? snapshot.data() : null;
+        const count = current?.windowStart === windowStart ? Number(current.count) || 0 : 0;
+        if (count >= max) return { allowed: false, count };
+
+        const nextCount = count + 1;
+        transaction.set(reference, {
+          windowStart,
+          count: nextCount,
+          expiresAt: new Date(windowStart + windowMs * 2),
+        });
+        return { allowed: true, count: nextCount };
+      });
+
+      res.setHeader('RateLimit-Limit', String(max));
+      res.setHeader('RateLimit-Remaining', String(Math.max(0, max - result.count)));
+      if (!result.allowed) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000))));
+        return res.status(429).json({ error: 'Too many requests. Please try again later.' });
       }
+      return next();
+    } catch (error) {
+      console.error('Distributed rate limiter failed:', error instanceof Error ? error.message : String(error));
+      return res.status(503).json({ error: 'Request protection service is temporarily unavailable.' });
     }
-    next();
   };
 }
 
