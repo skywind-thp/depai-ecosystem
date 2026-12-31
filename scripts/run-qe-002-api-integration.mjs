@@ -382,13 +382,21 @@ async function main() {
       },
     );
     await runCase(
-      { id: 'SYS-05', route: '/api/contact', method: 'POST', expectedStatus: 413, description: 'Oversized JSON body (>1mb) returns 413 without stack trace' },
+      { id: 'SYS-05', route: '/api/contact', method: 'POST', expectedStatus: 413, description: 'Oversized JSON body (>1mb) returns 413 with generic body and no stack trace' },
       async () => {
         const big = JSON.stringify({ name: 'A', email: 'a@b.co', message: 'x'.repeat(1024 * 1024 + 5000) });
         const res = await httpJson(`${primary.baseUrl}/api/contact`, { method: 'POST', rawBody: big });
         assert.equal(res.status, 413);
-        assert.equal(res.json.error, 'Invalid request.');
+        assert.deepEqual(res.json, { error: 'Invalid request.' });
         assert.equal(res.text.includes('PayloadTooLargeError'), false);
+        assert.equal(res.text.includes('entity.too.large'), false);
+        observations.push({
+          id: 'OBS-API-05',
+          category: 'api-contract',
+          route: 'POST /api/contact',
+          note: 'Oversized payload (413) and malformed JSON (400) share identical generic body {"error":"Invalid request."} with no stack/parser details.',
+          evidence: { status413Body: res.json },
+        });
         return res.status;
       },
     );
@@ -440,19 +448,23 @@ async function main() {
       },
     );
     await runCase(
-      { id: 'AUTH-02', route: '/api/admin/me', method: 'GET', role: 'revoked', expectedStatus: 401, description: 'Revoked ID token fails verifyIdToken(token, true) with 401 against Auth Emulator' },
+      { id: 'AUTH-02', route: '/api/my-requests', method: 'GET', role: 'revoked', expectedStatus: 401, description: 'Pre-revocation ID token works (200), then same token fails verifyIdToken(token, true) with 401 after revokeRefreshTokens()' },
       async () => {
+        const beforeRes = await httpJson(`${primary.baseUrl}/api/my-requests`, { headers: bearer(revokedIdToken) });
+        assert.equal(beforeRes.status, 200, `Expected pre-revocation token to succeed with 200, got ${beforeRes.status}`);
         await new Promise((r) => setTimeout(r, 1200));
         await adminAuth.revokeRefreshTokens('qe2-revoked');
-        const res = await httpJson(`${primary.baseUrl}/api/my-requests`, { headers: bearer(revokedIdToken) });
-        if (res.status !== 401) {
+        const afterRes = await httpJson(`${primary.baseUrl}/api/my-requests`, { headers: bearer(revokedIdToken) });
+        if (afterRes.status !== 401) {
           observations.push({
             id: 'OBS-API-AUTH-REVOCATION',
-            note: `Firebase Auth Emulator returned HTTP ${res.status} after revokeRefreshTokens(); emulator may not enforce revocation timestamps strictly.`,
+            category: 'emulator-behavior',
+            route: 'GET /api/my-requests',
+            note: `Firebase Auth Emulator returned HTTP ${afterRes.status} after revokeRefreshTokens(); emulator may not enforce revocation timestamps strictly.`,
           });
-          assert.fail(`Expected 401 after revokeRefreshTokens, got ${res.status}`);
+          assert.fail(`Expected 401 after revokeRefreshTokens, got ${afterRes.status}`);
         }
-        return res.status;
+        return afterRes.status;
       },
     );
     await runCase(
@@ -529,14 +541,32 @@ async function main() {
       },
     );
     await runCase(
-      { id: 'CON-04', route: '/api/contact', method: 'POST', role: 'anonymous', harnessMode: 'fault-injection', expectedStatus: 503, description: 'Missing adminDb returns 503' },
+      { id: 'CON-04', route: '/api/contact', method: 'POST', role: 'anonymous', harnessMode: 'fault-injection', expectedStatus: 503, description: 'Missing adminDb returns 503 before auth/validation due to rateLimit() middleware ordering (OBS-API-01)' },
       async () => {
-        const res = await httpJson(`${noDb.baseUrl}/api/contact`, {
+        const resValid = await httpJson(`${noDb.baseUrl}/api/contact`, {
           method: 'POST',
           body: { name: 'Anon', email: 'a@b.co', message: 'Hi' },
         });
-        assert.equal(res.status, 503);
-        return res.status;
+        const resInvalid = await httpJson(`${noDb.baseUrl}/api/contact`, {
+          method: 'POST',
+          body: { name: '', email: 'not-an-email', message: '' },
+        });
+        const resAdminUnauth = await httpJson(`${noDb.baseUrl}/api/admin/me`);
+        assert.equal(resValid.status, 503);
+        assert.equal(resInvalid.status, 503);
+        assert.equal(resAdminUnauth.status, 503);
+        observations.push({
+          id: 'OBS-API-01',
+          category: 'middleware-ordering',
+          route: 'POST /api/contact, GET /api/admin/me',
+          note: 'rateLimit() executes before auth and input validation handlers; when adminDb is null, invalid payloads and unauthenticated protected requests return 503 instead of 400/401.',
+          evidence: {
+            contactValidNoDb: resValid.status,
+            contactInvalidNoDb: resInvalid.status,
+            adminMeUnauthNoDb: resAdminUnauth.status,
+          },
+        });
+        return resValid.status;
       },
     );
     await runCase(
@@ -579,8 +609,11 @@ async function main() {
             const snap = await adminDb.collection('contact_inquiries').doc(res.json.ticketId).get();
             assert.equal(snap.data().ownerId, 'server-api');
             observations.push({
-              id: 'OBS-API-CONTACT-INVALID-TOKEN',
-              note: 'POST /api/contact with invalid Bearer token returned 201 and fell back to ownerId=server-api.',
+              id: 'OBS-API-02',
+              category: 'auth-contract',
+              route: 'POST /api/contact',
+              note: 'Optional-auth POST /api/contact with invalid Bearer token returned 201 and fell back to ownerId=server-api because getVerifiedUser() returns null for invalid/expired/revoked tokens.',
+              evidence: { status: res.status, ownerId: snap.data().ownerId },
             });
           }
           if (i === 8) {
@@ -894,7 +927,7 @@ async function main() {
       },
     );
     await runCase(
-      { id: 'PB-12', route: '/api/page-builder/pages/:slug/restore/:version', method: 'POST', role: 'admin', expectedStatus: 404, description: 'Invalid restore version returns 400 and missing version returns 404' },
+      { id: 'PB-12', route: '/api/page-builder/pages/:slug/restore/:version', method: 'POST', role: 'admin', expectedStatus: 404, description: 'Invalid restore version returns 400, missing version returns 404, and cross-engine version restore returns 400 (OBS-API-04)' },
       async () => {
         const rBad = await httpJson(`${primary.baseUrl}/api/page-builder/pages/${puckSlug}/restore/0`, {
           method: 'POST',
@@ -904,8 +937,36 @@ async function main() {
           method: 'POST',
           headers: bearer(adminIdToken),
         });
+        // Seed a mismatched-engine version doc directly in Firestore Emulator to characterize restoreVersion contract.
+        await adminDb
+          .collection('page_builder_pages')
+          .doc(puckSlug)
+          .collection('versions')
+          .doc('00000098')
+          .set({
+            version: 98,
+            title: 'Mismatched GrapesJS Version',
+            engine: 'grapesjs',
+            snapshot: { html: '<p>x</p>', css: '' },
+            createdAt: new Date(clockMs).toISOString(),
+            createdBy: 'qe2-admin',
+            action: 'save',
+          });
+        const rMismatch = await httpJson(`${primary.baseUrl}/api/page-builder/pages/${puckSlug}/restore/98`, {
+          method: 'POST',
+          headers: bearer(adminIdToken),
+        });
         assert.equal(rBad.status, 400);
         assert.equal(rMiss.status, 404);
+        assert.equal(rMismatch.status, 400);
+        assert.equal(rMismatch.json.error, 'Version engine does not match current page.');
+        observations.push({
+          id: 'OBS-API-04',
+          category: 'api-contract',
+          route: 'POST /api/page-builder/pages/:slug/restore/:version',
+          note: 'restoreVersion returns 400 Bad Request on engine mismatch, whereas saveDraft and publishPage return 409 Conflict.',
+          evidence: { restoreMismatchStatus: rMismatch.status, restoreMismatchBody: rMismatch.json },
+        });
         return rMiss.status;
       },
     );
@@ -1063,15 +1124,16 @@ async function main() {
       },
     );
     await runCase(
-      { id: 'RL-07', route: '/api/contact', method: 'POST', role: 'anonymous', expectedStatus: 201, description: 'trustProxy=true keys rate-limit bucket by leftmost X-Forwarded-For IP (local Express only)' },
+      { id: 'RL-07', route: '/api/contact', method: 'POST', role: 'anonymous', expectedStatus: 201, description: 'trustProxy=true (1 hop) resolves first untrusted client IP right-to-left from X-Forwarded-For (local Express only)' },
       async () => {
         advanceClock(120_000);
         for (let i = 0; i < 8; i++) {
-          await httpJson(`${proxyApp.baseUrl}/api/contact`, {
+          const warmup = await httpJson(`${proxyApp.baseUrl}/api/contact`, {
             method: 'POST',
             headers: { 'X-Forwarded-For': '203.0.113.71' },
             body: { name: 'A', email: 'a@depai.test', message: `Msg ${i}` },
           });
+          assert.equal(warmup.status, 201, `Expected RL-07 warmup #${i + 1} to return 201, got ${warmup.status}`);
         }
         const blocked = await httpJson(`${proxyApp.baseUrl}/api/contact`, {
           method: 'POST',
@@ -1086,6 +1148,47 @@ async function main() {
         assert.equal(blocked.status, 429);
         assert.equal(otherClient.status, 201);
         return otherClient.status;
+      },
+    );
+    await runCase(
+      { id: 'RL-08', route: '/api/page-builder/pages/:slug/publish', method: 'POST', role: 'admin', expectedStatus: 200, description: 'Per-slug rate-limit fragmentation: exhausting slug A leaves slug B with an independent bucket (OBS-API-03)' },
+      async () => {
+        advanceClock(120_000);
+        const slugA = 'qe2-rl-slug-a';
+        const slugB = 'qe2-rl-slug-b';
+        for (let i = 0; i < 15; i++) {
+          const r = await httpJson(`${proxyApp.baseUrl}/api/page-builder/pages/${slugA}/publish`, {
+            method: 'POST',
+            headers: { ...bearer(adminIdToken), 'X-Forwarded-For': '203.0.113.88' },
+            body: { title: `Slug A ${i}`, engine: 'puck', data: puckV1 },
+          });
+          assert.equal(r.status, 200, `Expected slug A publish #${i + 1} to return 200, got ${r.status}`);
+        }
+        const slugABlocked = await httpJson(`${proxyApp.baseUrl}/api/page-builder/pages/${slugA}/publish`, {
+          method: 'POST',
+          headers: { ...bearer(adminIdToken), 'X-Forwarded-For': '203.0.113.88' },
+          body: { title: 'Slug A blocked', engine: 'puck', data: puckV1 },
+        });
+        const slugBAllowed = await httpJson(`${proxyApp.baseUrl}/api/page-builder/pages/${slugB}/publish`, {
+          method: 'POST',
+          headers: { ...bearer(adminIdToken), 'X-Forwarded-For': '203.0.113.88' },
+          body: { title: 'Slug B independent', engine: 'puck', data: puckV1 },
+        });
+        assert.equal(slugABlocked.status, 429);
+        assert.equal(slugBAllowed.status, 200);
+        assert.equal(slugBAllowed.headers.get('ratelimit-remaining'), '14');
+        observations.push({
+          id: 'OBS-API-03',
+          category: 'rate-limit',
+          route: 'POST /api/page-builder/pages/:slug/publish',
+          note: 'rate-limit.js hashes `${ip}:${req.baseUrl}${req.path}`, so distinct dynamic :slug values receive independent rate-limit buckets.',
+          evidence: {
+            slugA16thStatus: slugABlocked.status,
+            slugB1stStatus: slugBAllowed.status,
+            slugBRemaining: slugBAllowed.headers.get('ratelimit-remaining'),
+          },
+        });
+        return slugBAllowed.status;
       },
     );
 
@@ -1120,6 +1223,12 @@ async function main() {
         const existing = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
         existing.cleanup = cleanupSummary;
         fs.writeFileSync(reportPath, JSON.stringify(existing, null, 2));
+      }
+      if (cleanupSummary.groupAliveAfterCleanup || !cleanupSummary.portsClosed) {
+        console.error(
+          `[QE-002] Cleanup failed: groupAlive=${cleanupSummary.groupAliveAfterCleanup}, openPorts=${JSON.stringify(cleanupSummary.openPorts)}`,
+        );
+        process.exitCode = 1;
       }
     }
   }

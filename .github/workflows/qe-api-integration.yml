@@ -7,6 +7,9 @@ on:
     branches: ["feature/grapesjs-puck-page-builder", "main"]
     paths:
       - "server/**"
+      - "package.json"
+      - "package-lock.json"
+      - "firestore.rules"
       - "firebase.api-emulator.json"
       - "scripts/lib/emulator-harness.mjs"
       - "scripts/run-qe-002-api-integration.mjs"
