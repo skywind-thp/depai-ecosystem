@@ -198,7 +198,8 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
   const node = ROBOT_NODES[selectedNode];
 
   return (
-    <div className="min-h-screen bg-[#02060d] text-slate-100 flex flex-col pb-20">\n      <div className="px-4 pt-3"><DataNotice compact /></div>
+    <div className="min-h-screen bg-[#02060d] text-slate-100 flex flex-col pb-20">
+      <div className="px-4 pt-3"><DataNotice compact /></div>
       {/* Top Cockpit Bar */}
       <header className="border-b border-cyan-500/25 bg-[#040b18] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
