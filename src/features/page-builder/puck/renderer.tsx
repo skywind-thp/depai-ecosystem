@@ -1,7 +1,8 @@
 import React from 'react';
 import { Render } from '@puckeditor/core';
-import { puckConfig, PuckPageData } from './schema';
+import { puckConfig } from './schema';
+import type { PuckPageData } from './schema';
 
 export const PuckPageRenderer: React.FC<{ data: PuckPageData }> = ({ data }) => (
-  <Render config={puckConfig} data={data as never} />
+  <Render config={puckConfig as never} data={data as never} />
 );
