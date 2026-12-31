@@ -118,57 +118,14 @@ app.post('/api/contact', rateLimit({ max: 8 }), async (req, res) => {
   }
 });
 
-app.post('/api/progress', rateLimit({ max: 60 }), async (req, res) => {
-  const decoded = await getVerifiedUser(req);
-  if (!decoded) return res.status(401).json({ error: 'A valid Firebase ID token is required.' });
-  if (!adminDb) return res.status(503).json({ error: 'Progress service is unavailable.' });
-
-  const body = req.body || {};
-  const keys = Object.keys(body);
-  if (!keys.length || keys.some((key) => !['xpDelta', 'quizScore', 'completedLab'].includes(key))) {
-    return res.status(400).json({ error: 'Unsupported progress payload.' });
-  }
-  const xpDelta = body.xpDelta === undefined ? 0 : body.xpDelta;
-  const quizScore = body.quizScore;
-  const completedLab = body.completedLab;
-  if (!Number.isInteger(xpDelta) || xpDelta < 0 || xpDelta > 50) {
-    return res.status(400).json({ error: 'xpDelta must be an integer between 0 and 50.' });
-  }
-  if (quizScore !== undefined && (!Number.isInteger(quizScore) || quizScore < 0 || quizScore > 1000)) {
-    return res.status(400).json({ error: 'quizScore must be an integer between 0 and 1000.' });
-  }
-  if (completedLab !== undefined && (typeof completedLab !== 'string' || completedLab.trim().length > 120)) {
-    return res.status(400).json({ error: 'completedLab must be a string of at most 120 characters.' });
-  }
-
-  const userRef = adminDb.collection('users').doc(decoded.uid);
-  try {
-    const profile = await adminDb.runTransaction(async (transaction) => {
-      const snapshot = await transaction.get(userRef);
-      const previous = snapshot.exists ? snapshot.data() : {};
-      const labs = Array.isArray(previous.completedLabs) ? previous.completedLabs.filter((item) => typeof item === 'string').slice(0, 50) : [];
-      const lab = typeof completedLab === 'string' ? completedLab.trim() : '';
-      const nextLabs = lab && !labs.includes(lab) && labs.length < 50 ? [...labs, lab] : labs;
-      const previousXp = Number.isInteger(previous.xp) ? previous.xp : 0;
-      const previousQuiz = Number.isInteger(previous.quizScore) ? previous.quizScore : 0;
-      const next = {
-        uid: decoded.uid,
-        email: cleanString(decoded.email || previous.email, 200),
-        displayName: cleanString(decoded.name || previous.displayName, 120) || 'DePAI Learner',
-        photoURL: cleanString(decoded.picture || previous.photoURL, 500),
-        xp: Math.min(1_000_000, previousXp + xpDelta),
-        quizScore: quizScore === undefined ? previousQuiz : Math.max(previousQuiz, quizScore),
-        completedLabs: nextLabs,
-        updatedAt: new Date().toISOString(),
-      };
-      transaction.set(userRef, next);
-      return next;
-    });
-    return res.json({ ok: true, profile });
-  } catch (error) {
-    console.error('Progress transaction failed:', error instanceof Error ? error.message : String(error));
-    return res.status(500).json({ error: 'Unable to update progress.' });
-  }
+// Progress writes are intentionally disabled until quiz/lab outcomes can be
+// independently verified by a trusted server-side assessment engine.
+app.post('/api/progress', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(410).json({
+    error: 'Progress sync is disabled until server-side assessment verification is implemented.',
+    code: 'PROGRESS_VERIFICATION_UNAVAILABLE',
+  });
 });
 
 app.post('/api/partner-requests', rateLimit({ max: 10 }), async (req, res) => {
