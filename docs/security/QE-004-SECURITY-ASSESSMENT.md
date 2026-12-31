@@ -20,7 +20,7 @@
 
 | Group ID | Domain | What Is Verified | Status |
 | --- | --- | --- | --- |
-| `SEC-01-B-ALL` | `SEC-01` | Transient Auth outage returns `503` across `POST /api/partner-requests`, `GET /api/my-requests`, and all 7 `/api/page-builder/**` routes | Automated |
+| `SEC-01-B-ALL` | `SEC-01` | Transient Auth outage returns `503` across **all 11** Auth-dependent routes (`POST /api/contact`, `GET /api/admin/me`, `POST /api/partner-requests`, `GET /api/my-requests`, and all 7 `/api/page-builder/**` routes) | Automated |
 | `SEC-02-B-SPOOF` | `SEC-02` | Unverified email denied (`403`); body/query spoofing (`ownerId`, `userId`, `admin: true`) ignored; non-admin gets `403` on `GET /api/admin/me` and **all 7** Page Builder routes/methods individually | Automated *(cross-user `:slug`/`:version` substitution marked `NOT TESTED`)* |
 | `SEC-04-A-CONTRACTS` | `SEC-04` | Malformed JSON (`400`) & oversized JSON (`413`) match `{ error: 'Invalid request.' }`; route-level `400` asserts own safe endpoint contracts | Automated |
 | `SEC-05-A-GRAPESJS` | `SEC-05` | Prohibited CSS (`@import`, `expression()`, `url()`) rejected `400`; unsafe HTML stripped; `rel="noopener noreferrer"` enforced on stored read-back | Automated (browser render `NOT YET TESTED`) |

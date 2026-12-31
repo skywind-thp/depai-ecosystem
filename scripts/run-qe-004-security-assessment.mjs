@@ -376,17 +376,20 @@ async function main() {
     );
     servers.push(dbFail.server);
 
-    // ===================== SEC-01-B: Remaining routes Auth outage =====================
+    // ===================== SEC-01-B: All 11 Auth-dependent routes outage =====================
     await runCase(
       {
         id: 'SEC-01-B-ALL',
         domain: 'SEC-01',
-        objective: 'Transient Auth outage returns 503 across partner-requests, my-requests, and all 7 Page Builder routes',
+        objective: 'Transient Auth outage returns 503 across all 11 Auth-dependent routes (contact, admin/me, partner-requests, my-requests, and all 7 Page Builder routes)',
+        safeProcedure: 'Call each of the 11 Auth-dependent routes with a synthetic Bearer token against local Express configured with a fault-injection adminAuth throwing auth/unavailable, asserting HTTP 503 on every route.',
         environment: 'Local Express + fault-injection mock (auth/unavailable)',
-        expectedResult: 'HTTP 503 on every protected route (never 401/403/anonymous)',
+        expectedResult: 'HTTP 503 on all 11 Auth-dependent routes (never 401/403/anonymous)',
       },
       async () => {
         const routes = [
+          ['POST', '/api/contact', { name: 'Alice', email: 'alice@depai.test', message: 'Auth outage test' }],
+          ['GET', '/api/admin/me'],
           ['POST', '/api/partner-requests', { nodeId: 'HL-NODE-01' }],
           ['GET', '/api/my-requests'],
           ['GET', '/api/page-builder/pages'],
@@ -407,6 +410,7 @@ async function main() {
           assert.equal(r.status, 503, `Expected 503 for ${method} ${urlPath}, got ${r.status}`);
           statuses.push({ route: `${method} ${urlPath}`, status: r.status });
         }
+        assert.equal(statuses.length, 11, `Expected 11 endpoints in SEC-01-B-ALL, got ${statuses.length}`);
         return statuses;
       },
     );
