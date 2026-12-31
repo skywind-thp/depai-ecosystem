@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { BookOpen, Building2, ChevronDown, ChevronUp, Command, Cpu, Map, Terminal } from 'lucide-react';
-import { RoutePath } from '../data/siteData';
+import type { ModalType, RoutePath } from '../shared/types/ui';
+import { DOCK_ROUTES } from '../app/routes';
 
-export type ModalType = 'none' | 'command';
+export type { ModalType };
 
 interface SuperAppDockProps {
   route: RoutePath;
@@ -10,13 +11,19 @@ interface SuperAppDockProps {
   openModal: (modal: ModalType) => void;
 }
 
-const ITEMS = [
-  { path: '/corporate' as RoutePath, label: 'Tổng quan', icon: Building2 },
-  { path: '/tech' as RoutePath, label: 'Công nghệ', icon: Cpu },
-  { path: '/os' as RoutePath, label: 'RobotOS demo', icon: Terminal },
-  { path: '/academy' as RoutePath, label: 'Học viện', icon: BookOpen },
-  { path: '/roadmap' as RoutePath, label: 'Lộ trình', icon: Map },
-];
+const DOCK_ICONS: Partial<Record<RoutePath, React.ComponentType<{ className?: string }>>> = {
+  '/corporate': Building2,
+  '/tech': Cpu,
+  '/os': Terminal,
+  '/academy': BookOpen,
+  '/roadmap': Map,
+};
+
+const ITEMS = DOCK_ROUTES.map((item) => ({
+  path: item.path,
+  label: item.path === '/os' ? 'RobotOS demo' : item.label.VI,
+  icon: DOCK_ICONS[item.path] || Building2,
+}));
 
 export const SuperAppDock: React.FC<SuperAppDockProps> = ({ route, navigate, openModal }) => {
   const [collapsed, setCollapsed] = useState(false);

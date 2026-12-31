@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowUpRight, Globe2, Hexagon, LogIn, LogOut, Menu, X } from 'lucide-react';
-import { Lang, RoutePath } from '../data/siteData';
+import type { Lang, RoutePath } from '../shared/types/ui';
+import { PRIMARY_NAV_ROUTES } from '../app/routes';
 import { useAuth } from '../context/AuthContext';
 
 interface NavbarProps {
@@ -10,14 +11,11 @@ interface NavbarProps {
   setLang: (language: Lang) => void;
 }
 
-const NAV_ITEMS: { path: RoutePath; vi: string; en: string }[] = [
-  { path: '/corporate', vi: 'Tổng quan', en: 'Overview' },
-  { path: '/tech', vi: 'Công nghệ', en: 'Technology' },
-  { path: '/os', vi: 'RobotOS', en: 'RobotOS' },
-  { path: '/academy', vi: 'Học viện', en: 'Academy' },
-  { path: '/roadmap', vi: 'Lộ trình', en: 'Roadmap' },
-  { path: '/about', vi: 'Giới thiệu', en: 'About' },
-];
+const NAV_ITEMS = PRIMARY_NAV_ROUTES.map((item) => ({
+  path: item.path,
+  vi: item.label.VI,
+  en: item.label.EN,
+}));
 
 export const Navbar: React.FC<NavbarProps> = ({ route, navigate, lang, setLang }) => {
   const { user, signInWithGoogle, logout, loading } = useAuth();

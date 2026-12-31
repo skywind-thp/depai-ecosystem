@@ -5,25 +5,32 @@ import grapesjs from 'grapesjs';
 import '@puckeditor/core/puck.css';
 import 'grapesjs/dist/css/grapes.min.css';
 import { useAuth } from '../context/AuthContext';
-import { defaultPuckData, puckConfig } from '../features/page-builder/puck/schema';
-import type { PuckPageData } from '../features/page-builder/puck/schema';
-import { PuckPageRenderer } from '../features/page-builder/puck/renderer';
-import { GrapesPageRenderer } from '../features/page-builder/grapesjs/renderer';
-import { exportGrapesProject } from '../features/page-builder/grapesjs/storage';
+import { defaultPuckData, puckConfig, PuckPageRenderer } from '../features/page-builder/puck';
+import type { PuckPageData } from '../features/page-builder/puck';
+import {
+  DEFAULT_GRAPES_CSS,
+  DEFAULT_GRAPES_HTML,
+  exportGrapesProject,
+  GRAPES_CUSTOM_BLOCKS,
+  GrapesPageRenderer,
+} from '../features/page-builder/grapesjs';
+import type { GrapesPageSnapshot } from '../features/page-builder/grapesjs';
 import { CORE_PAGE_TEMPLATES, getCoreRoutePuckData } from '../features/core-ui';
 import type { CoreContentRoute } from '../features/core-ui/route-slot';
+import { useAdminAccess } from '../shared/hooks/useAdminAccess';
+import { useApiClient } from '../shared/hooks/useApiClient';
+import { isValidSlug } from '../shared/utils/slug';
+import { AccessStateView } from '../app/RouteGuards';
 
 type BuilderMode = 'puck' | 'grapesjs';
-type AccessState = 'checking' | 'allowed' | 'denied' | 'error';
 type PageSummary = { slug: string; title: string; engine: BuilderMode; status: string; version: number; updatedAt: string };
 type VersionEntry = { version: number; title: string; engine: BuilderMode; createdAt: string; createdBy: string; action: string; restoredFrom?: number };
 type PageSnapshot = { slug: string; title: string; engine: BuilderMode; draft: { data?: PuckPageData; html?: string; css?: string }; status: string; version: number };
-type GrapesSnapshot = { html: string; css: string };
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const BuilderPage: React.FC = () => {
   const { user } = useAuth();
-  const [access, setAccess] = useState<AccessState>('checking');
+  const access = useAdminAccess(user);
+  const apiRequest = useApiClient(user);
   const [mode, setMode] = useState<BuilderMode>('puck');
   const [title, setTitle] = useState('DePAI core page');
   const [slug, setSlug] = useState('depa-page');
@@ -39,43 +46,17 @@ export const BuilderPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const grapesHostRef = useRef<HTMLDivElement | null>(null);
   const grapesEditorRef = useRef<GrapesEditor | null>(null);
-  const pendingGrapesDataRef = useRef<GrapesSnapshot | null>(null);
+  const pendingGrapesDataRef = useRef<GrapesPageSnapshot | null>(null);
   const resetGrapesOnUnmountRef = useRef(false);
 
-  const request = useCallback(async (path: string, init: RequestInit = {}) => {
-    if (!user) throw new Error('Phiên đăng nhập không hợp lệ.');
-    const token = await user.getIdToken();
-    const response = await fetch(path, {
-      ...init,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        ...(init.headers || {}),
-      },
-      cache: 'no-store',
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
-    return result;
-  }, [user]);
-
-  useEffect(() => {
-    let active = true;
-    if (!user) {
-      setAccess('denied');
-      return () => { active = false; };
-    }
-    user.getIdToken().then((token) => fetch('/api/admin/me', {
-      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
-    })).then((response) => {
-      if (active) setAccess(response.ok ? 'allowed' : response.status === 401 || response.status === 403 ? 'denied' : 'error');
-    }).catch(() => { if (active) setAccess('error'); });
-    return () => { active = false; };
-  }, [user]);
+  const request = useCallback(
+    (path: string, init: RequestInit = {}) => apiRequest(path, { ...init, requireAuth: true }),
+    [apiRequest]
+  );
 
   const loadPages = useCallback(async () => {
     const result = await request('/api/page-builder/pages');
-    setPages(result.pages || []);
+    setPages((result.pages as PageSummary[]) || []);
   }, [request]);
 
   useEffect(() => {
@@ -92,8 +73,8 @@ export const BuilderPage: React.FC = () => {
       fromElement: false,
       storageManager: false,
       noticeOnUnload: false,
-      components: '<main class="depa-landing"><section class="depa-hero"><p>DEPAI ECOSYSTEM</p><h1>Build your next experience</h1><p>Drag blocks into the canvas and customize the layout.</p><a href="#features">Explore</a></section><section id="features"><h2>Composable pages</h2><p>Create HTML and CSS layouts for campaign and landing pages.</p></section></main>',
-      style: '.depa-landing{font-family:Arial,sans-serif;color:#e2e8f0;background:#07111d;padding:48px}.depa-hero{max-width:900px;margin:0 auto;padding:64px 24px;text-align:center}.depa-hero h1{font-size:42px;color:#fff}.depa-hero p{line-height:1.7}.depa-hero a{display:inline-block;margin-top:18px;padding:12px 20px;background:#69d9c4;color:#06201d;text-decoration:none;border-radius:8px}#features{max-width:900px;margin:0 auto;padding:32px;border:1px solid #294052;border-radius:16px}',
+      components: DEFAULT_GRAPES_HTML,
+      style: DEFAULT_GRAPES_CSS,
     });
     if (pendingGrapesDataRef.current) {
       try {
@@ -104,14 +85,13 @@ export const BuilderPage: React.FC = () => {
       pendingGrapesDataRef.current = null;
     }
     resetGrapesOnUnmountRef.current = false;
-    editor.BlockManager.add('depa-section', {
-      label: 'DePAI section', category: 'DePAI',
-      content: '<section style="padding:32px;background:#102235;color:#e2e8f0"><h2>New section</h2><p>Add your content here.</p></section>',
-    });
-    editor.BlockManager.add('depa-button', {
-      label: 'CTA button', category: 'DePAI',
-      content: '<a href="#" style="display:inline-block;padding:12px 18px;background:#69d9c4;color:#06201d;border-radius:8px;text-decoration:none">Call to action</a>',
-    });
+    for (const block of GRAPES_CUSTOM_BLOCKS) {
+      editor.BlockManager.add(block.id, {
+        label: block.label,
+        category: block.category,
+        content: block.content,
+      });
+    }
     grapesEditorRef.current = editor;
     return () => {
       if (resetGrapesOnUnmountRef.current) {
@@ -138,12 +118,12 @@ export const BuilderPage: React.FC = () => {
   const loadVersions = useCallback(async (pageSlug: string) => {
     try {
       const result = await request(`/api/page-builder/pages/${pageSlug}/versions`);
-      setVersions(result.versions || []);
+      setVersions((result.versions as VersionEntry[]) || []);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Không thể tải lịch sử phiên bản.'); }
   }, [request]);
 
   const save = useCallback(async (publish = false, overridePuckData?: PuckPageData) => {
-    if (!slugPattern.test(slug)) { setNotice('Slug chỉ được chứa chữ thường, số và dấu gạch ngang.'); return; }
+    if (!isValidSlug(slug)) { setNotice('Slug chỉ được chứa chữ thường, số và dấu gạch ngang.'); return; }
     setBusy(true);
     try {
       const payload = mode === 'puck' && overridePuckData
@@ -152,12 +132,14 @@ export const BuilderPage: React.FC = () => {
       const result = await request(`/api/page-builder/pages/${slug}/${publish ? 'publish' : 'save'}`, {
         method: 'POST', body: JSON.stringify(payload),
       });
+      const savedVersion = typeof result.version === 'number' ? result.version : 1;
+      const savedStatus = typeof result.status === 'string' ? result.status : publish ? 'published' : 'draft';
       setActivePage({
         slug, title, engine: mode,
         draft: mode === 'puck' ? { data: overridePuckData || puckData } : { html: 'html' in payload ? payload.html : '', css: 'css' in payload ? payload.css : '' },
-        status: result.status || (publish ? 'published' : 'draft'), version: result.version,
+        status: savedStatus, version: savedVersion,
       });
-      setNotice(publish ? `Đã publish phiên bản ${result.version}. Trang công khai: #/page?slug=${slug}` : `Đã lưu bản nháp phiên bản ${result.version}.`);
+      setNotice(publish ? `Đã publish phiên bản ${savedVersion}. Trang công khai: #/page?slug=${slug}` : `Đã lưu bản nháp phiên bản ${savedVersion}.`);
       await loadPages();
       await loadVersions(slug);
     } catch (error) {
@@ -216,8 +198,8 @@ export const BuilderPage: React.FC = () => {
       }
       const payload = currentPayload();
       const result = await request('/api/page-builder/preview', { method: 'POST', body: JSON.stringify(payload) });
-      setPreviewHtml(result.html || '');
-      setPreviewCss(result.css || '');
+      setPreviewHtml(typeof result.html === 'string' ? result.html : '');
+      setPreviewCss(typeof result.css === 'string' ? result.css : '');
       setPreview(true);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Không thể tạo bản xem trước.');
@@ -232,8 +214,7 @@ export const BuilderPage: React.FC = () => {
   )), [pages, openPage]);
 
   if (access !== 'allowed') {
-    const message = access === 'checking' ? 'Đang xác minh quyền quản trị...' : access === 'denied' ? 'Bạn cần đăng nhập bằng tài khoản có quyền admin.' : 'Không thể xác minh quyền quản trị.';
-    return <section className="mx-auto flex min-h-[65vh] max-w-2xl flex-col items-center justify-center px-5 text-center"><p className="page-kicker">DEPAI CMS</p><h1 className="mt-3 text-2xl font-semibold text-white">Visual Page Builder</h1><p role={access === 'checking' ? 'status' : 'alert'} className="mt-3 text-sm text-slate-400">{message}</p><a href="#/admin" className="button-secondary mt-6">Mở cổng quản trị</a></section>;
+    return <AccessStateView access={access} />;
   }
 
   return (

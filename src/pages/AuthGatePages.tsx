@@ -3,6 +3,7 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { ExternalLink, Lock, LogIn, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { useAdminAccess } from '../shared/hooks/useAdminAccess';
 
 interface PartnerRequestDoc {
   id: string;
@@ -191,20 +192,8 @@ export const PartnerGatePage: React.FC = () => {
 };
 
 export const AdminGatePage: React.FC = () => {
-  const [adminStatus, setAdminStatus] = useState<'checking' | 'allowed' | 'denied' | 'error'>('checking');
-
   const { user, signInWithGoogle, logout, authError, needsExternalBrowser, standaloneUrl } = useAuth();
-
-  useEffect(() => {
-    let active = true;
-    if (!user) { setAdminStatus('denied'); return () => { active = false; }; }
-    user.getIdToken().then((token) => fetch('/api/admin/me', {
-      headers: { Authorization: `Bearer ${token}` }, cache: 'no-store',
-    })).then((response) => {
-      if (active) setAdminStatus(response.ok ? 'allowed' : response.status === 403 ? 'denied' : 'error');
-    }).catch(() => { if (active) setAdminStatus('error'); });
-    return () => { active = false; };
-  }, [user]);
+  const adminStatus = useAdminAccess(user);
 
 
   return (

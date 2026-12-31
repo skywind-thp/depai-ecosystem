@@ -1,66 +1,31 @@
-import React, { Component, useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Footer } from './components/Footer';
 import { GlobalModals } from './components/GlobalModals';
 import { Navbar } from './components/Navbar';
-import { ModalType, SuperAppDock } from './components/SuperAppDock';
-import { Lang, RoutePath } from './data/siteData';
+import { SuperAppDock } from './components/SuperAppDock';
+import type { Lang, ModalType, RoutePath } from './shared/types/ui';
+import { DEFAULT_ROUTE, parseHashRoute, type ParsedRoute } from './app/routes';
+import { RouteErrorBoundary } from './app/RouteErrorBoundary';
+import { NotFoundView } from './app/NotFoundView';
+import { CorporatePage } from './features/corporate';
+import { TechPage } from './features/technology';
+import { RoadmapPage } from './features/roadmap';
+import { AcademyPage } from './features/academy';
+import { AdminGatePage, PartnerGatePage } from './features/admin';
 import { AboutPage } from './pages/AboutPage';
 import { BuilderPage } from './pages/BuilderPage';
 import { PublishedPage } from './pages/PublishedPage';
-import { AcademyPage } from './pages/AcademyPage';
-import { AdminGatePage, PartnerGatePage } from './pages/AuthGatePages';
-import { CorporatePage } from './pages/CorporatePage';
-import { RoadmapPage } from './pages/RoadmapPage';
 import { RobotOSPage } from './pages/RobotOSPage';
-import { TechPage } from './pages/TechPage';
 import { getCoreTemplate, getCoreRoutePuckData } from './features/core-ui';
 import type { CoreContentRoute } from './features/core-ui/route-slot';
-import { PuckPageRenderer } from './features/page-builder/puck/renderer';
+import { PuckPageRenderer } from './features/page-builder/puck';
 
-const ROUTES: readonly RoutePath[] = [
-  '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin', '/builder', '/page',
-];
-
-function parseRoute(): RoutePath {
-  const value = window.location.hash.replace(/^#/, '').split('?')[0] || '/corporate';
-  return ROUTES.includes(value as RoutePath) ? (value as RoutePath) : '/corporate';
-}
-
-class RouteErrorBoundary extends Component<
-  React.PropsWithChildren,
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
+function renderPage(parsed: ParsedRoute, navigate: (to: RoutePath) => void, lang: Lang) {
+  if (parsed.isNotFound || !parsed.route) {
+    return <NotFoundView path={parsed.rawPath} navigate={navigate} />;
   }
 
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Page rendering failed:', error, info.componentStack);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <section className="mx-auto flex min-h-[55vh] max-w-3xl flex-col items-start justify-center px-5 py-16">
-          <p className="page-kicker">APPLICATION ERROR</p>
-          <h1 className="mt-3 text-3xl font-semibold text-white">Không thể hiển thị trang</h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
-            Đã xảy ra lỗi khi tải nội dung. Bạn có thể tải lại trang hoặc quay về trang tổng quan.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button className="button-primary" onClick={() => window.location.reload()}>Tải lại</button>
-            <a className="button-secondary" href="#/corporate">Về tổng quan</a>
-          </div>
-        </section>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: Lang) {
+  const { route } = parsed;
   if (getCoreTemplate(route)) {
     return <PuckPageRenderer data={getCoreRoutePuckData(route as CoreContentRoute)} navigate={navigate} lang={lang} />;
   }
@@ -79,23 +44,25 @@ function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: L
     default: return <CorporatePage navigate={navigate} lang={lang} />;
   }
 }
+
 export default function App() {
-  const [route, setRoute] = useState<RoutePath>(parseRoute);
+  const [parsedRoute, setParsedRoute] = useState<ParsedRoute>(() => parseHashRoute(window.location.hash));
   const [lang, setLang] = useState<Lang>('VI');
   const [modal, setModal] = useState<ModalType>('none');
+  const activeRoute = parsedRoute.route ?? DEFAULT_ROUTE;
 
   const navigate = useCallback((to: RoutePath) => {
     if (window.location.hash !== `#${to}`) {
       window.location.hash = to;
     }
-    setRoute(to);
+    setParsedRoute({ route: to, rawPath: to, isNotFound: false });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   useEffect(() => {
-    if (!window.location.hash) window.history.replaceState(null, '', '#/corporate');
+    if (!window.location.hash) window.history.replaceState(null, '', `#${DEFAULT_ROUTE}`);
     const onHashChange = () => {
-      setRoute(parseRoute());
+      setParsedRoute(parseHashRoute(window.location.hash));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
     window.addEventListener('hashchange', onHashChange);
@@ -106,7 +73,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setModal((current) => current === 'command' ? 'none' : 'command');
+        setModal((current) => (current === 'command' ? 'none' : 'command'));
       }
       if (event.key === 'Escape') setModal('none');
     };
@@ -117,14 +84,14 @@ export default function App() {
   return (
     <div className="app-frame">
       <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
-      <Navbar route={route} navigate={navigate} lang={lang} setLang={setLang} />
+      <Navbar route={activeRoute} navigate={navigate} lang={lang} setLang={setLang} />
       <main id="main-content" className="app-main" tabIndex={-1}>
-        <RouteErrorBoundary key={route}>
-          {renderPage(route, navigate, lang)}
+        <RouteErrorBoundary key={parsedRoute.rawPath}>
+          {renderPage(parsedRoute, navigate, lang)}
         </RouteErrorBoundary>
       </main>
       <Footer navigate={navigate} lang={lang} />
-      <SuperAppDock route={route} navigate={navigate} openModal={setModal} />
+      <SuperAppDock route={activeRoute} navigate={navigate} openModal={setModal} />
       <GlobalModals modal={modal} close={() => setModal('none')} navigate={navigate} />
     </div>
   );
