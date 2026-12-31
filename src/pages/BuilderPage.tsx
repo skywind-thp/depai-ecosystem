@@ -26,6 +26,7 @@ export const BuilderPage: React.FC = () => {
   const [title, setTitle] = useState('DePAI page');
   const [slug, setSlug] = useState('depa-page');
   const [puckData, setPuckData] = useState<PuckPageData>(defaultPuckData);
+  const [puckEditorKey, setPuckEditorKey] = useState(0);
   const [pages, setPages] = useState<PageSummary[]>([]);
   const [versions, setVersions] = useState<VersionEntry[]>([]);
   const [activePage, setActivePage] = useState<PageSnapshot | null>(null);
@@ -125,11 +126,13 @@ export const BuilderPage: React.FC = () => {
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Không thể tải lịch sử phiên bản.'); }
   }, [request]);
 
-  const save = useCallback(async (publish = false) => {
+  const save = useCallback(async (publish = false, overridePuckData?: PuckPageData) => {
     if (!slugPattern.test(slug)) { setNotice('Slug chỉ được chứa chữ thường, số và dấu gạch ngang.'); return; }
     setBusy(true);
     try {
-      const payload = currentPayload();
+      const payload = mode === 'puck' && overridePuckData
+        ? { slug, title, engine: mode, data: overridePuckData }
+        : currentPayload();
       const result = await request(`/api/page-builder/pages/${slug}/${publish ? 'publish' : 'save'}`, {
         method: 'POST', body: JSON.stringify(payload),
       });
@@ -139,7 +142,7 @@ export const BuilderPage: React.FC = () => {
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Không thể lưu trang.');
     } finally { setBusy(false); }
-  }, [slug, currentPayload, request, loadPages, loadVersions]);
+  }, [slug, title, mode, currentPayload, request, loadPages, loadVersions]);
 
   const openPage = useCallback(async (pageSlug: string) => {
     setBusy(true);
@@ -151,7 +154,10 @@ export const BuilderPage: React.FC = () => {
       setTitle(page.title);
       setMode(page.engine);
       setPreview(false);
-      if (page.engine === 'puck') setPuckData(page.draft.data as PuckPageData);
+      if (page.engine === 'puck') {
+        setPuckData(page.draft.data as PuckPageData);
+        setPuckEditorKey((key) => key + 1);
+      }
       else {
         const nextGrapesData = { html: page.draft.html || '', css: page.draft.css || '' };
         pendingGrapesDataRef.current = nextGrapesData;
@@ -223,7 +229,7 @@ export const BuilderPage: React.FC = () => {
         <aside className="space-y-4">
           <div className="cyber-card space-y-3 p-4">
             <h2 className="text-sm font-semibold text-white">Trang đã lưu</h2>
-            <button type="button" onClick={() => { setActivePage(null); setSlug('new-page'); setTitle('New page'); setMode('puck'); setPuckData(defaultPuckData); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
+            <button type="button" onClick={() => { setActivePage(null); setSlug('new-page'); setTitle('New page'); setMode('puck'); setPuckData(defaultPuckData); setPuckEditorKey((key) => key + 1); pendingGrapesDataRef.current = null; setPreview(false); setVersions([]); }} className="button-primary w-full">+ Tạo trang mới</button>
             <div className="space-y-2">{pageOptions.length ? pageOptions : <p className="text-xs text-slate-500">Chưa có trang nào được lưu.</p>}</div>
           </div>
           <div className="cyber-card space-y-3 p-4">
@@ -256,7 +262,7 @@ export const BuilderPage: React.FC = () => {
                 {mode === 'puck' ? <div className="min-h-[640px] bg-white p-6"><PuckPageRenderer data={puckData}/></div> : <GrapesPageRenderer html={previewHtml} css={previewCss}/>}
               </div>
             ) : mode === 'puck' ? (
-              <div className="depa-puck-editor min-h-[720px]"><Puck config={puckConfig as never} data={puckData as never} onChange={(next: unknown) => setPuckData(next as PuckPageData)} /></div>
+              <div className="depa-puck-editor min-h-[720px]"><Puck key={puckEditorKey} config={puckConfig as never} data={puckData as never} onChange={(next: unknown) => setPuckData(next as PuckPageData)} onPublish={(next: unknown) => save(true, next as PuckPageData)} /></div>
             ) : <div className="depa-grapes-editor"><div ref={grapesHostRef}/></div>}
           </div>
           <div className="grid gap-3 md:grid-cols-2">
