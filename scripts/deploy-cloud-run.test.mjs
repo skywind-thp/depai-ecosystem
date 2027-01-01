@@ -286,10 +286,12 @@ test('P7-10 C-01: deploy-cloud-run.yml uses distinct Build SA and Runtime SA fla
   const runtimeSa = runtimeMatch[1];
   const deploySa = 'github-depai-deploy@poetic-abacus-499707-m2.iam.gserviceaccount.com';
 
-  assert.equal(buildSa, 'depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com');
+  assert.equal(buildSa, 'projects/poetic-abacus-499707-m2/serviceAccounts/depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com');
+  assert.match(buildSa, /^projects\/poetic-abacus-499707-m2\/serviceAccounts\/[^\/]+\.iam\.gserviceaccount\.com$/);
   assert.equal(runtimeSa, 'depai-cloud-run-runtime@poetic-abacus-499707-m2.iam.gserviceaccount.com');
-  assert.notEqual(buildSa, runtimeSa);
-  assert.notEqual(buildSa, deploySa);
+  const buildSaEmail = buildSa.split('/').pop();
+  assert.notEqual(buildSaEmail, runtimeSa);
+  assert.notEqual(buildSaEmail, deploySa);
   assert.notEqual(runtimeSa, deploySa);
 });
 
