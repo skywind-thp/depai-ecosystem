@@ -113,11 +113,11 @@ jobs:
           ROLLBACK_SPEC="$(printf '%s' "${SVC_JSON}" | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
-          entries = [
+          entries = sorted(
               "{}={}".format(t["revisionName"], t["percent"])
               for t in data.get("status", {}).get("traffic", [])
               if t.get("revisionName") and int(t.get("percent", 0)) > 0
-          ]
+          )
           print(",".join(entries))
           ')"
 
@@ -192,9 +192,12 @@ jobs:
             CODE="$(curl -sS -o /tmp/canary-health.json -w '%{http_code}' "${CANARY_URL}/api/health" || echo '000')"
             echo "Canary attempt ${i}: GET ${CANARY_URL}/api/health -> HTTP ${CODE}"
             if [ "${CODE}" = "200" ]; then
-              cat /tmp/canary-health.json
-              echo ""
-              exit 0
+              if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("status")=="ok"' /tmp/canary-health.json; then
+                cat /tmp/canary-health.json
+                echo ""
+                exit 0
+              fi
+              echo "::warning::Candidate returned HTTP 200 but invalid health payload (expected JSON with status=='ok')"
             fi
             sleep 5
           done
@@ -222,9 +225,12 @@ jobs:
             CODE="$(curl -sS -o /tmp/live-health.json -w '%{http_code}' "${SERVICE_URL}/api/health" || echo '000')"
             echo "Live attempt ${i}: GET ${SERVICE_URL}/api/health -> HTTP ${CODE}"
             if [ "${CODE}" = "200" ]; then
-              cat /tmp/live-health.json
-              echo ""
-              exit 0
+              if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d.get("status")=="ok"' /tmp/live-health.json; then
+                cat /tmp/live-health.json
+                echo ""
+                exit 0
+              fi
+              echo "::warning::Live service returned HTTP 200 but invalid health payload (expected JSON with status=='ok')"
             fi
             sleep 5
           done
@@ -259,11 +265,11 @@ jobs:
                 POST_RB_SPEC="$(printf '%s' "${POST_RB_JSON}" | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
-          entries = [
+          entries = sorted(
               "{}={}".format(t["revisionName"], t["percent"])
               for t in data.get("status", {}).get("traffic", [])
               if t.get("revisionName") and int(t.get("percent", 0)) > 0
-          ]
+          )
           print(",".join(entries))
           ')"
               fi
@@ -290,6 +296,17 @@ jobs:
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
+
+      - name: Remove temporary canary tag after verified promotion
+        if: success()
+        env:
+          CANARY_TAG: ${{ steps.preflight.outputs.canary_tag }}
+        run: |
+          gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${CLOUD_RUN_REGION}" \
+            --remove-tags="${CANARY_TAG}" \
+            --quiet || echo "::warning::Failed to remove canary tag '${CANARY_TAG}' (live traffic unaffected)."
 
       - name: Write deployment summary
         if: success()
