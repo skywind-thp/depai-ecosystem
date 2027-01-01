@@ -114,7 +114,7 @@ jobs:
           import json, sys
           data = json.load(sys.stdin)
           entries = [
-              f"{t[\"revisionName\"]}={t[\"percent\"]}"
+              "{}={}".format(t["revisionName"], t["percent"])
               for t in data.get("status", {}).get("traffic", [])
               if t.get("revisionName") and int(t.get("percent", 0)) > 0
           ]
@@ -248,10 +248,35 @@ jobs:
               --to-revisions="${ROLLBACK_SPEC}" \
               --quiet
             RB_RC=$?
+            POST_RB_SPEC=""
+            if [ "${RB_RC}" = "0" ]; then
+              POST_RB_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" \
+                --project="${GCP_PROJECT_ID}" \
+                --region="${CLOUD_RUN_REGION}" \
+                --format=json)"
+              DESC_RC=$?
+              if [ "${DESC_RC}" = "0" ]; then
+                POST_RB_SPEC="$(printf '%s' "${POST_RB_JSON}" | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          entries = [
+              "{}={}".format(t["revisionName"], t["percent"])
+              for t in data.get("status", {}).get("traffic", [])
+              if t.get("revisionName") and int(t.get("percent", 0)) > 0
+          ]
+          print(",".join(entries))
+          ')"
+              fi
+              if [ "${DESC_RC}" != "0" ] || [ "${POST_RB_SPEC}" != "${ROLLBACK_SPEC}" ]; then
+                echo "::error::Post-rollback traffic mismatch (expected '${ROLLBACK_SPEC}', got '${POST_RB_SPEC}')"
+                RB_RC=1
+              fi
+            fi
             {
               echo "### Automatic Rollback Outcome"
               echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
               echo "- **Restored Traffic Spec:** \`${ROLLBACK_SPEC}\`"
+              echo "- **Observed Post-Rollback Traffic:** \`${POST_RB_SPEC:-unavailable}\`"
               echo "- **Rollback Exit Code:** \`${RB_RC}\`"
             } >> "${GITHUB_STEP_SUMMARY}"
             exit "${RB_RC}"
