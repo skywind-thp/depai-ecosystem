@@ -146,6 +146,8 @@ jobs:
             --source . \
             --project="${GCP_PROJECT_ID}" \
             --region="${CLOUD_RUN_REGION}" \
+            --build-service-account="depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com" \
+            --service-account="depai-cloud-run-runtime@poetic-abacus-499707-m2.iam.gserviceaccount.com" \
             --no-traffic \
             --tag="${CANARY_TAG}" \
             --labels="git-sha=${DEPLOY_SHA:0:12}" \
