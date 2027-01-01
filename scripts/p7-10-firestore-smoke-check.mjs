@@ -1,9 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const SMOKE_COLLECTION = '_ops_smoke_tests';
 export const SMOKE_DOC_PREFIX = 'p7_10_';
 export const EXPECTED_FIREBASE_PROJECT_ID = 'upbeat-antonym-t3zd3';
 export const EXPECTED_FIRESTORE_DATABASE_ID = 'depai-ecosystem-db';
+export const LOCKED_FIRESTORE_TARGET = Object.freeze({
+  projectId: EXPECTED_FIREBASE_PROJECT_ID,
+  databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
+});
 export const FORBIDDEN_BUSINESS_COLLECTIONS = Object.freeze([
   'contact',
   'contact_messages',
@@ -15,16 +20,12 @@ export const FORBIDDEN_BUSINESS_COLLECTIONS = Object.freeze([
 ]);
 
 /**
- * R40-02: Validates explicit target GCP project ID and Firestore database ID.
- * Never infers target identity from the Firestore client object.
+ * R40-02 & R40-08: Validates declared target GCP project ID and Firestore database ID
+ * strictly against immutable module constants (`LOCKED_FIRESTORE_TARGET`).
+ * Callers CANNOT override expected target. Note: confirms declared config only,
+ * not the live Firestore client's underlying connection.
  */
-export function validateFirestoreTarget(
-  target,
-  expected = {
-    projectId: EXPECTED_FIREBASE_PROJECT_ID,
-    databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
-  },
-) {
+export function validateFirestoreTarget(target) {
   if (!target || typeof target !== 'object') {
     throw new Error('Missing Firestore target configuration (projectId and databaseId required).');
   }
@@ -35,14 +36,14 @@ export function validateFirestoreTarget(
   if (typeof databaseId !== 'string' || databaseId.trim().length === 0) {
     throw new Error('Missing or invalid target.databaseId.');
   }
-  if (projectId !== expected.projectId) {
+  if (projectId !== LOCKED_FIRESTORE_TARGET.projectId) {
     throw new Error(
-      `Target projectId mismatch: expected "${expected.projectId}", received "${projectId}".`,
+      `Target projectId mismatch: expected "${LOCKED_FIRESTORE_TARGET.projectId}", received "${projectId}".`,
     );
   }
-  if (databaseId !== expected.databaseId) {
+  if (databaseId !== LOCKED_FIRESTORE_TARGET.databaseId) {
     throw new Error(
-      `Target databaseId mismatch: expected "${expected.databaseId}", received "${databaseId}".`,
+      `Target databaseId mismatch: expected "${LOCKED_FIRESTORE_TARGET.databaseId}", received "${databaseId}".`,
     );
   }
   return { projectId, databaseId };
@@ -126,10 +127,10 @@ export async function runHealthInitCheck({ baseUrl, fetchFn = globalThis.fetch }
 /**
  * Layer 2: Firestore connectivity READ check on an isolated fixture path.
  */
-export async function runFirestoreConnectivityRead({ db, runId, target, expectedTarget }) {
+export async function runFirestoreConnectivityRead({ db, runId, target }) {
   const fixture = buildSmokeFixturePath(runId);
   assertNotBusinessCollection(fixture.collection);
-  validateFirestoreTarget(target, expectedTarget);
+  validateFirestoreTarget(target);
 
   if (!db) {
     return {
@@ -154,23 +155,24 @@ export async function runFirestoreConnectivityRead({ db, runId, target, expected
 
 /**
  * Layer 3: Non-destructive 6-step functional READ/WRITE transaction probe.
- * R40-01: Enforces explicit `allowLiveWrite === true` guard inside this function.
- * R40-02: Validates explicit `target.projectId` and `target.databaseId` before any db call.
- * Guarantees `try/finally` cleanup even if transaction write or readback fails.
+ * - R40-01: Enforces explicit `allowLiveWrite === true` guard inside this function.
+ * - R40-02 / R40-08: Validates declared `target` against immutable `LOCKED_FIRESTORE_TARGET`.
+ * - R40-07: Verifies document ownership (`kind`, `runId`, `ownershipToken`) inside a
+ *   cleanup transaction before deleting so a concurrent foreign document is NEVER deleted.
  */
 export async function runFirestoreTransactionProbe({
   db,
   runId,
   target,
-  expectedTarget,
   allowLiveWrite = false,
+  ownershipToken = randomUUID(),
   now = () => new Date(),
   ttlMs = 3600_000,
   onCleanupWarning = (msg) => console.warn(msg),
 }) {
   const fixture = buildSmokeFixturePath(runId);
   assertNotBusinessCollection(fixture.collection);
-  validateFirestoreTarget(target, expectedTarget);
+  validateFirestoreTarget(target);
 
   if (allowLiveWrite !== true) {
     return {
@@ -207,11 +209,12 @@ export async function runFirestoreTransactionProbe({
       throw new Error(`Fixture ${fixture.fullPath} already exists; aborting to stay non-destructive.`);
     }
 
-    // Step 2: Transaction write on isolated fixture
+    // Step 2: Transaction write on isolated fixture with unique ownership token
     const createdAt = now();
     const payload = {
       kind: 'smoke_test',
       runId,
+      ownershipToken,
       createdAt: createdAt.toISOString(),
       expiresAt: new Date(createdAt.getTime() + ttlMs).toISOString(),
     };
@@ -224,10 +227,15 @@ export async function runFirestoreTransactionProbe({
       tx.set(docRef, payload);
     });
 
-    // Step 3: Readback verification outside transaction
+    // Step 3: Readback verification outside transaction (including ownership token)
     const after = await docRef.get();
     const data = after.data ? after.data() : null;
-    if (!after.exists || data?.runId !== runId || data?.kind !== 'smoke_test') {
+    if (
+      !after.exists ||
+      data?.runId !== runId ||
+      data?.kind !== 'smoke_test' ||
+      data?.ownershipToken !== ownershipToken
+    ) {
       throw new Error(`Readback verification failed for ${fixture.fullPath}.`);
     }
 
@@ -241,18 +249,44 @@ export async function runFirestoreTransactionProbe({
   } catch (err) {
     probeError = err;
   } finally {
-    // Step 4 & 5: Always attempt cleanup if write may have occurred
+    // Step 4 & 5 (R40-07): Ownership-verified transactional cleanup ONLY.
+    // Never delete a document whose runId/ownershipToken does not match this run.
     if (writeAttempted) {
       try {
-        await docRef.delete();
-        const postDelete = await docRef.get();
-        if (postDelete.exists) {
-          cleanupStatus = 'FAILED_RESIDUAL_EXISTS';
+        const outcome = await db.runTransaction(async (tx) => {
+          const snap = await tx.get(docRef);
+          if (!snap.exists) {
+            return 'NOT_NEEDED';
+          }
+          const data = snap.data ? snap.data() : null;
+          const isOwned =
+            data?.kind === 'smoke_test' &&
+            data?.runId === runId &&
+            data?.ownershipToken === ownershipToken;
+          if (!isOwned) {
+            return 'FOREIGN_DOCUMENT';
+          }
+          tx.delete(docRef);
+          return 'DELETED';
+        });
+
+        if (outcome === 'NOT_NEEDED') {
+          cleanupStatus = 'NOT NEEDED';
+        } else if (outcome === 'FOREIGN_DOCUMENT') {
+          cleanupStatus = 'SKIPPED_FOREIGN_DOCUMENT';
           onCleanupWarning(
-            `[p7-10-smoke] WARNING: cleanup delete completed but fixture still exists: ${fixture.fullPath}`,
+            `[p7-10-smoke] WARNING: refusing to delete ${fixture.fullPath}; ownership token mismatch (foreign document preserved).`,
           );
         } else {
-          cleanupStatus = 'CLEANED';
+          const postDelete = await docRef.get();
+          if (postDelete.exists) {
+            cleanupStatus = 'FAILED_RESIDUAL_EXISTS';
+            onCleanupWarning(
+              `[p7-10-smoke] WARNING: cleanup delete completed but fixture still exists: ${fixture.fullPath}`,
+            );
+          } else {
+            cleanupStatus = 'CLEANED';
+          }
         }
       } catch (cleanupErr) {
         cleanupStatus = 'FAILED';
@@ -286,10 +320,9 @@ export function buildDryRunReport(runId = 'dryrun01') {
   return {
     task: 'P7-10 C-02',
     mode: 'dry-run',
-    target: {
-      projectId: EXPECTED_FIREBASE_PROJECT_ID,
-      databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
-    },
+    target: { ...LOCKED_FIRESTORE_TARGET },
+    targetValidationDisclaimer:
+      'Validates declared configuration against immutable constants only; does not verify the live Firestore client connection.',
     productionWritePerformed: false,
     fixturePath: fixture.fullPath,
     unitTestExecution: {
