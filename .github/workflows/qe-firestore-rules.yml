@@ -1,0 +1,54 @@
+name: QE-001 Firestore Rules Emulator
+
+on:
+  push:
+    branches: ["qe/**"]
+  pull_request:
+    branches: ["feature/grapesjs-puck-page-builder", "main"]
+    paths:
+      - "firestore.rules"
+      - "firebase.rules-emulator.json"
+      - "scripts/run-qe-001-firestore-rules.mjs"
+      - "scripts/verify-qe-001-cleanup.mjs"
+      - ".github/workflows/qe-firestore-rules.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qe-rules-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firestore-rules-emulator:
+    name: Firestore Rules Emulator Tests (QE-001)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run QE-001 Firestore Rules Emulator suite
+        run: node scripts/run-qe-001-firestore-rules.mjs
+      - name: Verify QE-17-04 emulator process-group cleanup scenarios
+        run: node scripts/verify-qe-001-cleanup.mjs
+      - name: Upload QE-001 and QE-17-04 evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qe-001-evidence
+          path: |
+            docs/qe/evidence/qe-001-firestore-rules-report.json
+            docs/qe/evidence/qe-17-04-cleanup-report.json

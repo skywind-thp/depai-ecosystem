@@ -1,0 +1,511 @@
+{
+  "taskId": "QE-001",
+  "executedAt": "2026-12-31T19:37:19.763Z",
+  "projectId": "demo-depai-qe-001",
+  "environment": "Firebase Auth Emulator (127.0.0.1:9099) + Firestore Emulator (127.0.0.1:8080) with firestore.rules AS-IS",
+  "rulesModified": false,
+  "summary": {
+    "total": 53,
+    "passed": 53,
+    "failed": 0
+  },
+  "results": [
+    {
+      "id": "USR-01",
+      "collection": "users",
+      "description": "Unauthenticated read users/qe-alice denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-02",
+      "collection": "users",
+      "description": "Unauthenticated create users/qe-alice denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-03",
+      "collection": "users",
+      "description": "Owner create valid profile with zero scores allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "USR-04",
+      "collection": "users",
+      "description": "Owner create with non-zero xp denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-05",
+      "collection": "users",
+      "description": "Owner create with non-zero quizScore denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-06",
+      "collection": "users",
+      "description": "Owner create with non-empty completedLabs denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-07",
+      "collection": "users",
+      "description": "Owner create with extra unknown field denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-08",
+      "collection": "users",
+      "description": "Owner create with javascript: photoURL denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-09",
+      "collection": "users",
+      "description": "Owner create with invalid non-ISO updatedAt denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-10",
+      "collection": "users",
+      "description": "Owner create with mismatched uid field denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-11",
+      "collection": "users",
+      "description": "Owner read own profile allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "USR-12",
+      "collection": "users",
+      "description": "Cross-user read (Bob -> Alice) denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-13",
+      "collection": "users",
+      "description": "Owner update displayName keeping scoring fields immutable allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "USR-14",
+      "collection": "users",
+      "description": "Owner update attempting xp tampering denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-15",
+      "collection": "users",
+      "description": "Owner update attempting quizScore tampering denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-16",
+      "collection": "users",
+      "description": "Owner update attempting completedLabs tampering denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-17",
+      "collection": "users",
+      "description": "Cross-user update (Bob -> Alice) denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-18",
+      "collection": "users",
+      "description": "Cross-user delete (Bob -> Alice) denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "USR-19",
+      "collection": "users",
+      "description": "Observation: owner create with forged email different from token.email",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "USR-19B",
+      "collection": "users",
+      "description": "Observation: owner update with forged email different from token.email",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "USR-20",
+      "collection": "users",
+      "description": "Observation: owner delete own profile currently allowed (enables self-reset)",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "CON-01",
+      "collection": "contact_inquiries",
+      "description": "Unauthenticated create denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-02",
+      "collection": "contact_inquiries",
+      "description": "Authenticated create valid inquiry allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "CON-03",
+      "collection": "contact_inquiries",
+      "description": "Authenticated create with forged ownerId denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-04",
+      "collection": "contact_inquiries",
+      "description": "Authenticated create with non-OPEN status denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-05",
+      "collection": "contact_inquiries",
+      "description": "Authenticated create with invalid email denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-06",
+      "collection": "contact_inquiries",
+      "description": "Owner read own inquiry allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "CON-07",
+      "collection": "contact_inquiries",
+      "description": "Cross-user read (Bob -> Alice inquiry) denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-08",
+      "collection": "contact_inquiries",
+      "description": "Owner update inquiry denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-09",
+      "collection": "contact_inquiries",
+      "description": "Owner delete inquiry denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "CON-10",
+      "collection": "contact_inquiries",
+      "description": "Observation: arbitrary ticketId format accepted on client create",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "PRT-01",
+      "collection": "partner_requests",
+      "description": "Unauthenticated create denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-02",
+      "collection": "partner_requests",
+      "description": "Unverified email user create denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-03",
+      "collection": "partner_requests",
+      "description": "Verified email user create valid partner request allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "PRT-04",
+      "collection": "partner_requests",
+      "description": "Verified user create with forged email denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-05",
+      "collection": "partner_requests",
+      "description": "Verified user create with invalid nodeId (space/slash) denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-06",
+      "collection": "partner_requests",
+      "description": "Verified user create with APPROVED status denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-07",
+      "collection": "partner_requests",
+      "description": "Owner read own partner request allowed",
+      "expected": "ALLOW",
+      "actual": "ALLOW",
+      "pass": true,
+      "errorCode": null
+    },
+    {
+      "id": "PRT-08",
+      "collection": "partner_requests",
+      "description": "Cross-user read (Bob -> Alice request) denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-09",
+      "collection": "partner_requests",
+      "description": "Owner update partner request denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "PRT-10",
+      "collection": "partner_requests",
+      "description": "Owner delete partner request denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-01-READ-UNAUTH",
+      "collection": "_api_rate_limits",
+      "description": "Unauthenticated read _api_rate_limits/test-bucket denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-01-READ-ADMIN-CLIENT",
+      "collection": "_api_rate_limits",
+      "description": "Admin custom-claim client read _api_rate_limits/test-bucket denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-01-WRITE-ADMIN-CLIENT",
+      "collection": "_api_rate_limits",
+      "description": "Admin custom-claim client write _api_rate_limits/test-bucket denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-02-READ-UNAUTH",
+      "collection": "page_builder_pages",
+      "description": "Unauthenticated read page_builder_pages/test-slug denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-02-READ-ADMIN-CLIENT",
+      "collection": "page_builder_pages",
+      "description": "Admin custom-claim client read page_builder_pages/test-slug denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-02-WRITE-ADMIN-CLIENT",
+      "collection": "page_builder_pages",
+      "description": "Admin custom-claim client write page_builder_pages/test-slug denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-03-READ-UNAUTH",
+      "collection": "published_pages",
+      "description": "Unauthenticated read published_pages/test-slug denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-03-READ-ADMIN-CLIENT",
+      "collection": "published_pages",
+      "description": "Admin custom-claim client read published_pages/test-slug denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-03-WRITE-ADMIN-CLIENT",
+      "collection": "published_pages",
+      "description": "Admin custom-claim client write published_pages/test-slug denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-04-READ-UNAUTH",
+      "collection": "unmatched_collection",
+      "description": "Unauthenticated read unmatched_collection/doc-1 denied",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-04-READ-ADMIN-CLIENT",
+      "collection": "unmatched_collection",
+      "description": "Admin custom-claim client read unmatched_collection/doc-1 denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    },
+    {
+      "id": "DEF-04-WRITE-ADMIN-CLIENT",
+      "collection": "unmatched_collection",
+      "description": "Admin custom-claim client write unmatched_collection/doc-1 denied (server-only)",
+      "expected": "DENY",
+      "actual": "DENY",
+      "pass": true,
+      "errorCode": "permission-denied"
+    }
+  ],
+  "observations": [
+    {
+      "id": "OBS-01",
+      "category": "hardening-proposal",
+      "collection": "users",
+      "detail": "users/{userId} allows setting email different from request.auth.token.email on both create (USR-19) and update (USR-19B)."
+    },
+    {
+      "id": "OBS-02",
+      "category": "business-requirement-review",
+      "collection": "users",
+      "detail": "users/{userId} allow delete: if isOwner(userId) allows a user to delete and recreate their profile to reset XP/quizScore/completedLabs (verified by USR-20). Confirm whether GDPR self-delete or immutable progress is desired."
+    },
+    {
+      "id": "OBS-03",
+      "category": "hardening-proposal",
+      "collection": "contact_inquiries",
+      "detail": "contact_inquiries allows any 1..64 char ticketId on client create (verified by CON-10). Production UI submits via POST /api/contact (Admin SDK)."
+    }
+  ]
+}
