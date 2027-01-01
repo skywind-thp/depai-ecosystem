@@ -1,12 +1,13 @@
 name: Deploy Cloud Run (OIDC)
 
 # Minimum IAM permissions for the deploy Service Account (GCP_SERVICE_ACCOUNT):
-# - Cloud Run deploy & traffic update: roles/run.developer (service 'depai', region 'asia-southeast1')
-# - Act as Cloud Run runtime SA:       roles/iam.serviceAccountUser (on runtime SA only)
-# - Source build (--source .):         roles/cloudbuild.builds.editor, roles/logging.logWriter,
-#                                      roles/storage.objectAdmin (Cloud Build source bucket only)
-# - Push built image:                  roles/artifactregistry.writer (Artifact Registry repo in asia-southeast1)
-# - GitHub OIDC binding:               roles/iam.workloadIdentityUser (principalSet locked to skywind-thp/depai-ecosystem)
+# - Cloud Run service deploy & traffic:  depaiCloudRunServiceEditor (bound directly on service 'depai' only — zero run.jobs.*)
+# - Cloud Run location/source ops:       depaiCloudRunLocationOps (Project scope — zero services.update, zero run.jobs.*)
+# - Act as Cloud Run runtime/build SAs:  roles/iam.serviceAccountUser (on target SAs only)
+# - Source build (--source .):           roles/cloudbuild.builds.editor, roles/logging.logWriter,
+#                                        roles/storage.objectAdmin (Cloud Build source bucket only)
+# - Push built image:                    roles/artifactregistry.writer (Artifact Registry repo in asia-southeast1)
+# - GitHub OIDC binding:                 roles/iam.workloadIdentityUser (principalSet locked to skywind-thp/depai-ecosystem)
 
 on:
   workflow_dispatch:
@@ -22,6 +23,11 @@ on:
         options:
           - production
         default: production
+      promote_traffic:
+        description: Promote 100% live traffic to verified candidate revision (default false = CANARY_ONLY)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,11 +119,11 @@ jobs:
           ROLLBACK_SPEC="$(printf '%s' "${SVC_JSON}" | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
-          entries = [
-              "{}={}".format(t["revisionName"], t["percent"])
+          entries = sorted(
+              "{}={}".format(t["revisionName"], int(t["percent"]))
               for t in data.get("status", {}).get("traffic", [])
               if t.get("revisionName") and int(t.get("percent", 0)) > 0
-          ]
+          )
           print(",".join(entries))
           ')"
 
@@ -141,6 +147,7 @@ jobs:
         env:
           DEPLOY_SHA: ${{ steps.preflight.outputs.tested_sha }}
           CANARY_TAG: ${{ steps.preflight.outputs.canary_tag }}
+          ROLLBACK_SPEC: ${{ steps.prev_traffic.outputs.rollback_spec }}
         run: |
           gcloud run deploy "${CLOUD_RUN_SERVICE}" \
             --source . \
@@ -166,10 +173,12 @@ jobs:
               if t.get("tag") == tag:
                   print(t.get("revisionName", ""))
                   print(t.get("url", ""))
+                  print(int(t.get("percent", 0)))
                   break
           ')"
           NEW_REV="$(printf '%s\n' "${CANDIDATE_INFO}" | sed -n '1p')"
           CANARY_URL="$(printf '%s\n' "${CANDIDATE_INFO}" | sed -n '2p')"
+          CANDIDATE_PCT="$(printf '%s\n' "${CANDIDATE_INFO}" | sed -n '3p')"
           SERVICE_URL="$(printf '%s' "${SVC_JSON}" | python3 -c '
           import json, sys
           print(json.load(sys.stdin).get("status", {}).get("url", ""))
@@ -180,10 +189,70 @@ jobs:
             exit 1
           fi
 
+          if [[ "${CANARY_URL}" != https://* ]] || [[ "${CANARY_URL}" != *"${CANARY_TAG}"* ]] || [ "${CANARY_URL}" = "${SERVICE_URL}" ]; then
+            echo "::error::Canary URL isolation check failed (canary='${CANARY_URL}', service='${SERVICE_URL}', tag='${CANARY_TAG}')"
+            exit 1
+          fi
+
+          POST_CANARY_SPEC="$(printf '%s' "${SVC_JSON}" | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          entries = sorted(
+              "{}={}".format(t["revisionName"], int(t["percent"]))
+              for t in data.get("status", {}).get("traffic", [])
+              if t.get("revisionName") and int(t.get("percent", 0)) > 0
+          )
+          print(",".join(entries))
+          ')"
+
+          if [ "${CANDIDATE_PCT}" != "0" ] || [ "${POST_CANARY_SPEC}" != "${ROLLBACK_SPEC}" ]; then
+            echo "::error::Canary isolation failed (candidate_percent='${CANDIDATE_PCT}', observed_traffic='${POST_CANARY_SPEC}', expected='${ROLLBACK_SPEC}')"
+            exit 1
+          fi
+
+          # R2-C02: Total 60s wall-clock deadline (includes gcloud command runtime)
+          DEADLINE=$(( $(date +%s) + 60 ))
+          READY_STATE="UNKNOWN"
+          while true; do
+            REV_JSON="$(gcloud run revisions describe "${NEW_REV}" \
+              --project="${GCP_PROJECT_ID}" \
+              --region="${CLOUD_RUN_REGION}" \
+              --format=json 2>/dev/null || true)"
+            READY_STATE="$(printf '%s' "${REV_JSON}" | python3 -c '
+          import json, sys
+          raw = sys.stdin.read().strip()
+          if not raw:
+              print("MISSING")
+              raise SystemExit(0)
+          data = json.loads(raw)
+          for c in data.get("status", {}).get("conditions", []):
+              if c.get("type") == "Ready":
+                  print(c.get("status", "Unknown"))
+                  raise SystemExit(0)
+          print("MISSING")
+          ')"
+            echo "Readiness poll (${NEW_REV}): Ready=${READY_STATE}"
+            if [ "${READY_STATE}" = "True" ]; then
+              break
+            fi
+            if [ "${READY_STATE}" = "False" ]; then
+              echo "::error::Candidate revision ${NEW_REV} reported Ready=False; aborting before smoke test."
+              exit 1
+            fi
+            NOW="$(date +%s)"
+            REMAINING=$(( DEADLINE - NOW ))
+            if [ "${REMAINING}" -le 0 ]; then
+              echo "::error::Candidate revision ${NEW_REV} did not reach Ready=True within 60s deadline (last state: ${READY_STATE})."
+              exit 1
+            fi
+            SLEEP_SECS=$(( REMAINING < 5 ? REMAINING : 5 ))
+            sleep "${SLEEP_SECS}"
+          done
+
           echo "revision=${NEW_REV}" >> "${GITHUB_OUTPUT}"
           echo "canary_url=${CANARY_URL}" >> "${GITHUB_OUTPUT}"
           echo "service_url=${SERVICE_URL}" >> "${GITHUB_OUTPUT}"
-          echo "Candidate revision deployed with 0% live traffic: ${NEW_REV} (${CANARY_URL})"
+          echo "Candidate revision Ready with 0% live traffic: ${NEW_REV} (${CANARY_URL})"
 
       - name: Smoke test candidate revision (/api/health) before shifting traffic
         id: canary_smoke
@@ -192,10 +261,28 @@ jobs:
         run: |
           for i in 1 2 3 4 5 6; do
             CODE="$(curl -sS -o /tmp/canary-health.json -w '%{http_code}' "${CANARY_URL}/api/health" || echo '000')"
-            echo "Canary attempt ${i}: GET ${CANARY_URL}/api/health -> HTTP ${CODE}"
-            if [ "${CODE}" = "200" ]; then
-              cat /tmp/canary-health.json
-              echo ""
+            CHECK_RES="$(python3 -c '
+          import json, sys
+          http_code = sys.argv[1]
+          if http_code != "200":
+              print("FAIL:http_" + http_code)
+              raise SystemExit(1)
+          try:
+              with open(sys.argv[2], "r", encoding="utf-8") as f:
+                  payload = json.load(f)
+          except Exception:
+              print("FAIL:invalid_json")
+              raise SystemExit(1)
+          if not isinstance(payload, dict):
+              print("FAIL:not_object")
+              raise SystemExit(1)
+          if payload.get("status") != "ok":
+              print("FAIL:status_not_ok")
+              raise SystemExit(1)
+          print("PASS:ok")
+          ' "${CODE}" /tmp/canary-health.json || true)"
+            echo "Canary attempt ${i}: HTTP ${CODE} -> ${CHECK_RES}"
+            if [ "${CHECK_RES}" = "PASS:ok" ]; then
               exit 0
             fi
             sleep 5
@@ -205,6 +292,7 @@ jobs:
 
       - name: Promote 100% traffic to verified candidate revision
         id: promote
+        if: inputs.promote_traffic == true
         env:
           NEW_REV: ${{ steps.deploy.outputs.revision }}
         run: |
@@ -215,17 +303,57 @@ jobs:
             --to-revisions="${NEW_REV}=100" \
             --quiet
 
+          POST_SVC_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${CLOUD_RUN_REGION}" \
+            --format=json)"
+          POST_PROMOTE_SPEC="$(printf '%s' "${POST_SVC_JSON}" | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          entries = sorted(
+              "{}={}".format(t["revisionName"], int(t["percent"]))
+              for t in data.get("status", {}).get("traffic", [])
+              if t.get("revisionName") and int(t.get("percent", 0)) > 0
+          )
+          print(",".join(entries))
+          ')"
+          EXPECTED_SPEC="${NEW_REV}=100"
+          if [ "${POST_PROMOTE_SPEC}" != "${EXPECTED_SPEC}" ]; then
+            echo "::error::Post-promotion traffic mismatch (expected '${EXPECTED_SPEC}', got '${POST_PROMOTE_SPEC}')."
+            exit 1
+          fi
+          echo "Verified post-promotion traffic: ${POST_PROMOTE_SPEC}"
+
       - name: Post-promotion smoke test on live service URL (/api/health)
         id: live_smoke
+        if: inputs.promote_traffic == true
         env:
           SERVICE_URL: ${{ steps.deploy.outputs.service_url }}
         run: |
           for i in 1 2 3 4 5 6; do
             CODE="$(curl -sS -o /tmp/live-health.json -w '%{http_code}' "${SERVICE_URL}/api/health" || echo '000')"
-            echo "Live attempt ${i}: GET ${SERVICE_URL}/api/health -> HTTP ${CODE}"
-            if [ "${CODE}" = "200" ]; then
-              cat /tmp/live-health.json
-              echo ""
+            CHECK_RES="$(python3 -c '
+          import json, sys
+          http_code = sys.argv[1]
+          if http_code != "200":
+              print("FAIL:http_" + http_code)
+              raise SystemExit(1)
+          try:
+              with open(sys.argv[2], "r", encoding="utf-8") as f:
+                  payload = json.load(f)
+          except Exception:
+              print("FAIL:invalid_json")
+              raise SystemExit(1)
+          if not isinstance(payload, dict):
+              print("FAIL:not_object")
+              raise SystemExit(1)
+          if payload.get("status") != "ok":
+              print("FAIL:status_not_ok")
+              raise SystemExit(1)
+          print("PASS:ok")
+          ' "${CODE}" /tmp/live-health.json || true)"
+            echo "Live attempt ${i}: HTTP ${CODE} -> ${CHECK_RES}"
+            if [ "${CHECK_RES}" = "PASS:ok" ]; then
               exit 0
             fi
             sleep 5
@@ -261,11 +389,11 @@ jobs:
                 POST_RB_SPEC="$(printf '%s' "${POST_RB_JSON}" | python3 -c '
           import json, sys
           data = json.load(sys.stdin)
-          entries = [
-              "{}={}".format(t["revisionName"], t["percent"])
+          entries = sorted(
+              "{}={}".format(t["revisionName"], int(t["percent"]))
               for t in data.get("status", {}).get("traffic", [])
               if t.get("revisionName") and int(t.get("percent", 0)) > 0
-          ]
+          )
           print(",".join(entries))
           ')"
               fi
@@ -298,19 +426,34 @@ jobs:
         env:
           DEPLOY_SHA: ${{ steps.preflight.outputs.tested_sha }}
           NEW_REV: ${{ steps.deploy.outputs.revision }}
+          CANARY_URL: ${{ steps.deploy.outputs.canary_url }}
           ROLLBACK_SPEC: ${{ steps.prev_traffic.outputs.rollback_spec }}
           SERVICE_URL: ${{ steps.deploy.outputs.service_url }}
+          PROMOTE_TRAFFIC: ${{ inputs.promote_traffic }}
         run: |
-          {
-            echo "### Cloud Run Deployment Summary (VERIFIED HEALTHY)"
-            echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
-            echo "- **Deployed SHA:** \`${DEPLOY_SHA}\`"
-            echo "- **New Active Revision:** \`${NEW_REV}\` (100% traffic)"
-            echo "- **Previous Traffic Spec:** \`${ROLLBACK_SPEC}\`"
-            echo "- **Service URL:** ${SERVICE_URL}"
-            echo ""
-            echo "#### Manual Rollback Command"
-            echo "\`\`\`bash"
-            echo "gcloud run services update-traffic ${CLOUD_RUN_SERVICE} --project=${GCP_PROJECT_ID} --region=${CLOUD_RUN_REGION} --to-revisions=${ROLLBACK_SPEC}"
-            echo "\`\`\`"
-          } >> "${GITHUB_STEP_SUMMARY}"
+          if [ "${PROMOTE_TRAFFIC}" = "true" ]; then
+            {
+              echo "### Cloud Run Deployment Summary (PROMOTED)"
+              echo "- **Mode:** \`PROMOTED\`"
+              echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
+              echo "- **Deployed SHA:** \`${DEPLOY_SHA}\`"
+              echo "- **New Active Revision:** \`${NEW_REV}\` (100% traffic)"
+              echo "- **Previous Traffic Spec:** \`${ROLLBACK_SPEC}\`"
+              echo "- **Service URL:** ${SERVICE_URL}"
+              echo ""
+              echo "#### Manual Rollback Command"
+              echo "\`\`\`bash"
+              echo "gcloud run services update-traffic ${CLOUD_RUN_SERVICE} --project=${GCP_PROJECT_ID} --region=${CLOUD_RUN_REGION} --to-revisions=${ROLLBACK_SPEC}"
+              echo "\`\`\`"
+            } >> "${GITHUB_STEP_SUMMARY}"
+          else
+            {
+              echo "### Cloud Run Deployment Summary (CANARY_ONLY)"
+              echo "- **Mode:** \`CANARY_ONLY\`"
+              echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
+              echo "- **Deployed SHA:** \`${DEPLOY_SHA}\`"
+              echo "- **Candidate Revision:** \`${NEW_REV}\` (0% live traffic, Ready=True, Canary health PASS)"
+              echo "- **Production Traffic Unchanged:** \`${ROLLBACK_SPEC}\`"
+              echo "- **Canary URL:** ${CANARY_URL}"
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi

@@ -26,6 +26,19 @@ function extractTrafficPythonSnippet() {
   return lines.map((l) => l.slice(minIndent)).join('\n');
 }
 
+function extractHealthCheckPythonSnippet(stepId) {
+  const stepIdx = workflow.indexOf(`id: ${stepId}`);
+  assert.ok(stepIdx > 0, `Could not find step id: ${stepId}`);
+  const slice = workflow.slice(stepIdx);
+  const match = slice.match(/CHECK_RES="\$\(python3 -c '([\s\S]*?)' "\$\{CODE\}"/);
+  assert.ok(match, `Could not extract health-check python3 snippet for ${stepId}`);
+  const lines = match[1].replace(/^\n/, '').split('\n');
+  const minIndent = Math.min(
+    ...lines.filter((l) => l.trim().length > 0).map((l) => l.match(/^\s*/)[0].length),
+  );
+  return lines.map((l) => l.slice(minIndent)).join('\n');
+}
+
 function extractRollbackShellScript() {
   const match = workflow.match(/id: rollback[\s\S]*?run: \|\n([\s\S]*?)\n\s+- name: Write deployment summary/);
   assert.ok(match, 'Could not extract rollback run script from deploy-cloud-run.yml');
@@ -36,9 +49,31 @@ function extractRollbackShellScript() {
   return lines.map((l) => l.slice(minIndent)).join('\n');
 }
 
+function extractSummaryShellScript() {
+  const match = workflow.match(/- name: Write deployment summary[\s\S]*?run: \|\n([\s\S]*)$/);
+  assert.ok(match, 'Could not extract summary run script from deploy-cloud-run.yml');
+  const lines = match[1].split('\n');
+  const minIndent = Math.min(
+    ...lines.filter((l) => l.trim().length > 0).map((l) => l.match(/^\s*/)[0].length),
+  );
+  return lines.map((l) => l.slice(minIndent)).join('\n');
+}
+
 function runTrafficParser(stdinText) {
   const pyCode = extractTrafficPythonSnippet();
   return spawnSync('python3', ['-c', pyCode], { input: stdinText, encoding: 'utf8' });
+}
+
+function runHealthChecker(stepId, httpCode, bodyText) {
+  const pyCode = extractHealthCheckPythonSnippet(stepId);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-check-test-'));
+  const filePath = path.join(dir, 'health.json');
+  try {
+    fs.writeFileSync(filePath, bodyText, 'utf8');
+    return spawnSync('python3', ['-c', pyCode, httpCode, filePath], { encoding: 'utf8' });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 test('deploy-cloud-run.yml locks trigger, target, permissions, and pinned 40-char Action SHAs', () => {
@@ -79,35 +114,32 @@ test('deploy-cloud-run.yml deploys with --no-traffic before smoke test and rolls
   assert.ok(deployIdx > 0 && deployIdx < canaryIdx && canaryIdx < promoteIdx && promoteIdx < liveIdx && liveIdx < rollbackIdx);
 });
 
-test('OBS-01/OBS-02: exact workflow Python traffic parser handles 100%, split, empty, and invalid JSON', () => {
-  // Single revision receiving 100% traffic
+test('OBS-01/OBS-02 & R2-C01: exact workflow Python traffic parser normalizes, sorts, and validates', () => {
   const single = runTrafficParser(
     JSON.stringify({ status: { traffic: [{ revisionName: 'depai-00001', percent: 100 }] } }),
   );
   assert.equal(single.status, 0, single.stderr);
   assert.equal(single.stdout.trim(), 'depai-00001=100');
 
-  // Multiple revisions splitting traffic (plus a 0% canary tag that must be excluded)
-  const split = runTrafficParser(
+  // Unsorted input must produce sorted deterministic output (R2-C01)
+  const splitUnsorted = runTrafficParser(
     JSON.stringify({
       status: {
         traffic: [
-          { revisionName: 'depai-00001', percent: 80 },
           { revisionName: 'depai-00002', percent: 20 },
           { revisionName: 'depai-00003', percent: 0, tag: 'canary-abc123' },
+          { revisionName: 'depai-00001', percent: 80 },
         ],
       },
     }),
   );
-  assert.equal(split.status, 0, split.stderr);
-  assert.equal(split.stdout.trim(), 'depai-00001=80,depai-00002=20');
+  assert.equal(splitUnsorted.status, 0, splitUnsorted.stderr);
+  assert.equal(splitUnsorted.stdout.trim(), 'depai-00001=80,depai-00002=20');
 
-  // No revision receiving traffic
   const empty = runTrafficParser(JSON.stringify({ status: { traffic: [] } }));
   assert.equal(empty.status, 0, empty.stderr);
   assert.equal(empty.stdout.trim(), '');
 
-  // Invalid JSON and non-numeric percent must fail non-zero
   const malformed = runTrafficParser('{not valid json');
   assert.notEqual(malformed.status, 0);
 
@@ -155,7 +187,7 @@ exit 2
   };
 
   try {
-    // 1. Rollback succeeds and restored traffic matches pre-deployment split
+    // 1. Rollback succeeds even when describe returns unsorted traffic entries (R2-C01)
     fs.writeFileSync(argsLog, '');
     fs.writeFileSync(summaryPath, '');
     const okRes = spawnSync('bash', ['-c', rollbackScript], {
@@ -166,8 +198,8 @@ exit 2
         MOCK_DESCRIBE_JSON: JSON.stringify({
           status: {
             traffic: [
-              { revisionName: 'depai-00001', percent: 80 },
               { revisionName: 'depai-00002', percent: 20 },
+              { revisionName: 'depai-00001', percent: 80 },
             ],
           },
         }),
@@ -212,7 +244,7 @@ exit 2
     assert.equal(mismatchRes.status, 1);
     assert.match(fs.readFileSync(summaryPath, 'utf8'), /Rollback Exit Code:.*`1`/);
 
-    // 4. Pre-promotion failure does NOT invoke gcloud update-traffic
+    // 4. Pre-promotion / CANARY_ONLY failure does NOT invoke gcloud update-traffic
     fs.writeFileSync(argsLog, '');
     fs.writeFileSync(summaryPath, '');
     const preRes = spawnSync('bash', ['-c', rollbackScript], {
@@ -259,4 +291,108 @@ test('P7-10 C-01: deploy-cloud-run.yml uses distinct Build SA and Runtime SA fla
   assert.notEqual(buildSa, runtimeSa);
   assert.notEqual(buildSa, deploySa);
   assert.notEqual(runtimeSa, deploySa);
+});
+
+test('H-06: header IAM comment reflects B-06 two-role least-privilege model instead of roles/run.developer', () => {
+  assert.match(workflow, /depaiCloudRunServiceEditor/);
+  assert.match(workflow, /depaiCloudRunLocationOps/);
+  assert.doesNotMatch(workflow, /roles\/run\.developer/);
+});
+
+test('H-02/H-03/H-04 & R2-C02: promote_traffic defaults false, canary isolation & 60s readiness deadline enforced', () => {
+  assert.match(workflow, /promote_traffic:[\s\S]*?type:\s*boolean[\s\S]*?default:\s*false/);
+  assert.match(workflow, /id:\s*promote\s*\n\s*if:\s*inputs\.promote_traffic\s*==\s*true/);
+  assert.match(workflow, /id:\s*live_smoke\s*\n\s*if:\s*inputs\.promote_traffic\s*==\s*true/);
+
+  // Canary URL isolation & full traffic equality against ROLLBACK_SPEC
+  assert.match(workflow, /\[\[ "\$\{CANARY_URL\}" != https:\/\/\* \]\]/);
+  assert.match(workflow, /\[ "\$\{CANARY_URL\}" = "\$\{SERVICE_URL\}" \]/);
+  assert.match(workflow, /\[ "\$\{CANDIDATE_PCT\}" != "0" \] \|\| \[ "\$\{POST_CANARY_SPEC\}" != "\$\{ROLLBACK_SPEC\}" \]/);
+
+  // 60s total wall-clock readiness deadline handling True / False / Unknown / Missing
+  assert.match(workflow, /DEADLINE=\$\(\( \$\(date \+%s\) \+ 60 \)\)/);
+  assert.match(workflow, /if \[ "\$\{READY_STATE\}" = "True" \]/);
+  assert.match(workflow, /if \[ "\$\{READY_STATE\}" = "False" \]/);
+
+  // Post-promotion normalized traffic equality check
+  assert.match(workflow, /EXPECTED_SPEC="\$\{NEW_REV\}=100"/);
+  assert.match(workflow, /\[ "\$\{POST_PROMOTE_SPEC\}" != "\$\{EXPECTED_SPEC\}" \]/);
+});
+
+test('R2-C03: canary_smoke and live_smoke require HTTP 200 AND JSON status=="ok" with redacted logs', () => {
+  for (const stepId of ['canary_smoke', 'live_smoke']) {
+    const pass = runHealthChecker(stepId, '200', JSON.stringify({ status: 'ok', service: 'depai-ecosystem' }));
+    assert.equal(pass.status, 0, pass.stderr);
+    assert.equal(pass.stdout.trim(), 'PASS:ok');
+
+    const degraded = runHealthChecker(stepId, '200', JSON.stringify({ status: 'degraded' }));
+    assert.notEqual(degraded.status, 0);
+    assert.equal(degraded.stdout.trim(), 'FAIL:status_not_ok');
+
+    const missingStatus = runHealthChecker(stepId, '200', JSON.stringify({ service: 'depai-ecosystem' }));
+    assert.notEqual(missingStatus.status, 0);
+    assert.equal(missingStatus.stdout.trim(), 'FAIL:status_not_ok');
+
+    const notObject = runHealthChecker(stepId, '200', JSON.stringify(['ok']));
+    assert.notEqual(notObject.status, 0);
+    assert.equal(notObject.stdout.trim(), 'FAIL:not_object');
+
+    const badJson = runHealthChecker(stepId, '200', '{not json');
+    assert.notEqual(badJson.status, 0);
+    assert.equal(badJson.stdout.trim(), 'FAIL:invalid_json');
+
+    const badHttp = runHealthChecker(stepId, '503', JSON.stringify({ status: 'ok' }));
+    assert.notEqual(badHttp.status, 0);
+    assert.equal(badHttp.stdout.trim(), 'FAIL:http_503');
+  }
+  assert.doesNotMatch(workflow, /cat \/tmp\/(canary|live)-health\.json/);
+});
+
+test('H-01/H-05: deployment summary separates CANARY_ONLY from PROMOTED without claiming 100% traffic', () => {
+  const summaryScript = extractSummaryShellScript();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-summary-test-'));
+  const summaryPath = path.join(dir, 'summary.md');
+
+  const baseEnv = {
+    ...process.env,
+    GCP_PROJECT_ID: 'poetic-abacus-499707-m2',
+    CLOUD_RUN_REGION: 'asia-southeast1',
+    CLOUD_RUN_SERVICE: 'depai',
+    DEPLOY_SHA: '87e3647166de861e454285c38691dc5ee841cf6c',
+    NEW_REV: 'depai-00002-abc',
+    CANARY_URL: 'https://canary-87e3647166de---depai-srl3upyfwq-as.a.run.app',
+    SERVICE_URL: 'https://depai-srl3upyfwq-as.a.run.app',
+    ROLLBACK_SPEC: 'depai-00001-5db=100',
+    GITHUB_STEP_SUMMARY: summaryPath,
+  };
+
+  try {
+    // CANARY_ONLY mode
+    fs.writeFileSync(summaryPath, '');
+    const canaryRes = spawnSync('bash', ['-c', summaryScript], {
+      env: { ...baseEnv, PROMOTE_TRAFFIC: 'false' },
+      encoding: 'utf8',
+    });
+    assert.equal(canaryRes.status, 0, canaryRes.stderr || canaryRes.stdout);
+    const canaryText = fs.readFileSync(summaryPath, 'utf8');
+    assert.match(canaryText, /CANARY_ONLY/);
+    assert.match(canaryText, /0% live traffic/);
+    assert.match(canaryText, /Production Traffic Unchanged:.*depai-00001-5db=100/);
+    assert.doesNotMatch(canaryText, /PROMOTED/);
+    assert.doesNotMatch(canaryText, /New Active Revision.*100%/);
+    assert.doesNotMatch(canaryText, /VERIFIED HEALTHY/);
+
+    // PROMOTED mode
+    fs.writeFileSync(summaryPath, '');
+    const promotedRes = spawnSync('bash', ['-c', summaryScript], {
+      env: { ...baseEnv, PROMOTE_TRAFFIC: 'true' },
+      encoding: 'utf8',
+    });
+    assert.equal(promotedRes.status, 0, promotedRes.stderr || promotedRes.stdout);
+    const promotedText = fs.readFileSync(summaryPath, 'utf8');
+    assert.match(promotedText, /PROMOTED/);
+    assert.match(promotedText, /New Active Revision:.*depai-00002-abc.*100% traffic/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
