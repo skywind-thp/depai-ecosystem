@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  BUILD_SA,
+  checkC01WorkflowConsistency,
+  DEPLOY_SA,
+  evaluateStaticNegativeChecks,
+  NEGATIVE_AUTHZ_TESTS,
+  RUNTIME_SA,
+} from './p7-10-negative-authz-matrix.mjs';
+
+const SCRIPT_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  'p7-10-negative-authz-matrix.mjs',
+);
+
+const CLEAN_EVIDENCE = {
+  wifAttributeCondition: "assertion.repository=='skywind-thp/depai-ecosystem'",
+  projectBindings: [
+    { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/artifactregistry.writer' },
+    { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/cloudbuild.builds.editor' },
+    { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/logging.logWriter' },
+    { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/run.developer' },
+    { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/serviceusage.serviceUsageConsumer' },
+    { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/storage.objectAdmin' },
+    { member: `serviceAccount:${BUILD_SA}`, role: 'roles/run.builder' },
+  ],
+};
+
+test('C-03: NEG-01 through NEG-12 are completely defined with required metadata', () => {
+  assert.equal(NEGATIVE_AUTHZ_TESTS.length, 12);
+  const expectedIds = Array.from({ length: 12 }, (_, i) => `NEG-${String(i + 1).padStart(2, '0')}`);
+  assert.deepEqual(
+    NEGATIVE_AUTHZ_TESTS.map((t) => t.id),
+    expectedIds,
+  );
+  for (const spec of NEGATIVE_AUTHZ_TESTS) {
+    assert.ok(spec.principal, `${spec.id} missing principal`);
+    assert.ok(spec.resource, `${spec.id} missing resource`);
+    assert.ok(spec.action, `${spec.id} missing action`);
+    assert.equal(spec.expectedResult, 'DENIED');
+    assert.ok(spec.verificationMethod, `${spec.id} missing verificationMethod`);
+    assert.ok(['static-policy', 'live-probe'].includes(spec.checkType));
+    assert.ok(['P7-10', 'P7-12'].includes(spec.executionPhase));
+  }
+});
+
+test('C-03: clean P7-10 evidence passes static checks and marks P7-12 / live probes BLOCKED', () => {
+  const results = evaluateStaticNegativeChecks(CLEAN_EVIDENCE);
+  const byId = Object.fromEntries(results.map((r) => [r.id, r]));
+
+  for (const id of ['NEG-04', 'NEG-06', 'NEG-07', 'NEG-08', 'NEG-09', 'NEG-11']) {
+    assert.equal(byId[id].status, 'PASS', `Expected ${id} to PASS static policy check`);
+  }
+  for (const id of ['NEG-01', 'NEG-02', 'NEG-03', 'NEG-05', 'NEG-10', 'NEG-12']) {
+    assert.equal(byId[id].status, 'BLOCKED', `Expected ${id} to remain BLOCKED`);
+  }
+});
+
+test('C-03: static evaluator detects forbidden role regressions on Deploy, Build, Runtime SAs and WIF', () => {
+  const badEvidence = {
+    wifAttributeCondition: "assertion.repository_owner=='skywind-thp'",
+    projectBindings: [
+      { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/resourcemanager.projectIamAdmin' },
+      { member: `serviceAccount:${BUILD_SA}`, role: 'roles/run.admin' },
+      { member: `serviceAccount:${RUNTIME_SA}`, role: 'roles/run.developer' },
+      { member: `serviceAccount:${RUNTIME_SA}`, role: 'roles/artifactregistry.writer' },
+      { member: `serviceAccount:${RUNTIME_SA}`, role: 'roles/cloudbuild.builds.editor' },
+    ],
+  };
+
+  const byId = Object.fromEntries(evaluateStaticNegativeChecks(badEvidence).map((r) => [r.id, r]));
+  for (const id of ['NEG-04', 'NEG-06', 'NEG-07', 'NEG-08', 'NEG-09', 'NEG-11']) {
+    assert.equal(byId[id].status, 'FAIL', `Expected ${id} to FAIL on forbidden role/condition`);
+  }
+});
+
+test('C-03: checkC01WorkflowConsistency accurately verifies PR #39 Build SA and Runtime SA flags', () => {
+  const pr39Snippet = `--build-service-account="${BUILD_SA}" --service-account="${RUNTIME_SA}"`;
+  assert.equal(checkC01WorkflowConsistency(pr39Snippet).consistentWithPr39C01, true);
+  assert.equal(checkC01WorkflowConsistency('gcloud run deploy depai --source .').consistentWithPr39C01, false);
+});
+
+test('C-03: CLI executes repository-only with zero GCP mutations and reports NOT RUN / BLOCKED', () => {
+  const run = spawnSync(process.execPath, [SCRIPT_PATH], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  const parsed = JSON.parse(run.stdout);
+  assert.equal(parsed.gcpMutationPerformed, false);
+  assert.equal(parsed.totalTests, 12);
+  assert.equal(parsed.results.filter((r) => r.status === 'NOT RUN').length, 6);
+  assert.equal(parsed.results.filter((r) => r.status === 'BLOCKED').length, 6);
+});
