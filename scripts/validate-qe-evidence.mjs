@@ -298,6 +298,57 @@ function validateEmulatorCleanupObject(doc, label, { requireSignalSent }) {
   assertOwnOpenPortsEmpty(c, 'CLEANUP_FAILED', `${label}.cleanup`);
 }
 
+function validateTaskId(doc, expectedTaskId, label) {
+  assertOwnKey(doc, 'taskId', 'INVALID_TASK_ID', label);
+  if (typeof doc.taskId !== 'string' || doc.taskId !== expectedTaskId) {
+    throw makeError('INVALID_TASK_ID', `${label}: taskId must be '${expectedTaskId}' (got ${JSON.stringify(doc.taskId)})`);
+  }
+}
+
+function validateOutcomeCollection(doc, fieldName, mode, label) {
+  assertOwnKey(doc, fieldName, 'INVALID_OUTCOMES', label);
+  const items = doc[fieldName];
+  if (!Array.isArray(items) || items.length === 0) {
+    throw makeError('INVALID_OUTCOMES', `${label}: ${fieldName} must be a non-empty array`);
+  }
+  let passedCount = 0;
+  let failedCount = 0;
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = items[i];
+    if (!isPlainObject(entry)) {
+      throw makeError('INVALID_OUTCOMES', `${label}: ${fieldName}[${i}] must be a JSON object`);
+    }
+    if (mode === 'pass-bool') {
+      if (!Object.hasOwn(entry, 'pass') || typeof entry.pass !== 'boolean') {
+        throw makeError('INVALID_OUTCOMES', `${label}: ${fieldName}[${i}].pass must be boolean`);
+      }
+      if (entry.pass === true) {
+        passedCount += 1;
+      } else {
+        failedCount += 1;
+      }
+    } else if (mode === 'status-pass') {
+      if (!Object.hasOwn(entry, 'status') || typeof entry.status !== 'string') {
+        throw makeError('INVALID_OUTCOMES', `${label}: ${fieldName}[${i}].status must be string`);
+      }
+      if (entry.status === 'PASS') {
+        passedCount += 1;
+      } else {
+        failedCount += 1;
+      }
+    }
+  }
+  if (failedCount > 0) {
+    throw makeError('INVALID_OUTCOMES', `${label}: ${fieldName} contains ${failedCount} non-passing entr${failedCount === 1 ? 'y' : 'ies'}`);
+  }
+  if (items.length !== doc.summary.total || passedCount !== doc.summary.passed || failedCount !== doc.summary.failed) {
+    throw makeError(
+      'INVALID_OUTCOMES',
+      `${label}: ${fieldName} counts (total=${items.length}, passed=${passedCount}, failed=${failedCount}) do not match summary (total=${doc.summary.total}, passed=${doc.summary.passed}, failed=${doc.summary.failed})`,
+    );
+  }
+}
+
 export function validateEvidenceReport({ suite, reportPath, cleanupReportPath = null, env = process.env }) {
   if (!ALLOWED_SUITES.has(suite)) {
     throw makeError('INVALID_ARGS', `Unsupported --suite '${suite}' (expected qe-001, qe-002, or qe-004)`);
@@ -310,12 +361,21 @@ export function validateEvidenceReport({ suite, reportPath, cleanupReportPath = 
     if (!cleanupReportPath) {
       throw makeError('INVALID_ARGS', `qe-001 requires --cleanup-report`);
     }
+    validateTaskId(reportDoc, 'QE-001', 'qe-001 report');
+    validateOutcomeCollection(reportDoc, 'results', 'pass-bool', 'qe-001 report');
+
     const cleanupDoc = readJsonReport(cleanupReportPath, 'qe-001 cleanup report');
     validateEnvelopeAndProvenance(cleanupDoc, env, 'qe-001 cleanup report');
+    validateTaskId(cleanupDoc, 'QE-17-04', 'qe-001 cleanup report');
+    validateOutcomeCollection(cleanupDoc, 'scenarios', 'pass-bool', 'qe-001 cleanup report');
     validateQe001Cleanup(cleanupDoc, 'qe-001 cleanup report');
   } else if (suite === 'qe-002') {
+    validateTaskId(reportDoc, 'QE-002', 'qe-002 report');
+    validateOutcomeCollection(reportDoc, 'results', 'pass-bool', 'qe-002 report');
     validateEmulatorCleanupObject(reportDoc, 'qe-002 report', { requireSignalSent: true });
   } else if (suite === 'qe-004') {
+    validateTaskId(reportDoc, 'QE-004', 'qe-004 report');
+    validateOutcomeCollection(reportDoc, 'testCases', 'status-pass', 'qe-004 report');
     validateEmulatorCleanupObject(reportDoc, 'qe-004 report', { requireSignalSent: false });
   }
 
