@@ -9,6 +9,14 @@ export const BUILD_SA = `depai-cloud-build@${PROJECT_ID}.iam.gserviceaccount.com
 export const RUNTIME_SA = `depai-cloud-run-runtime@${PROJECT_ID}.iam.gserviceaccount.com`;
 export const WIF_PROVIDER = `projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-actions/providers/github`;
 
+export const STATIC_IAM_LIMITATIONS = Object.freeze([
+  'Does not evaluate IAM bindings granted via Google Groups or Workspace domains.',
+  'Does not evaluate inherited permissions from Folder or Organization ancestors.',
+  'Does not evaluate IAM Conditions, IAM Deny policies, or Principal Access Boundaries.',
+  'Does not resolve permissions inside custom roles.',
+  'Static snapshot checks do NOT prove effective IAM or live STS denial.',
+]);
+
 export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
   {
     id: 'NEG-01',
@@ -126,7 +134,8 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: WIF_PROVIDER,
     action: 'sts.googleapis.com token exchange',
     expectedResult: 'DENIED',
-    verificationMethod: 'Static full-expression WIF attributeCondition validation (assertion.repository lock, no permissive OR)',
+    verificationMethod:
+      'Simplified conjunction-subset validator (NOT a full CEL parser) checking assertion.repository equality lock and absence of OR branches',
     checkType: 'static-policy',
     executionPhase: 'P7-10',
     blockedBy: null,
@@ -154,51 +163,60 @@ function rolesFor(bindings, saEmail) {
 }
 
 /**
- * R40-04: Strict static validator for WIF CEL attributeCondition.
- * - Rejects missing/empty conditions as NOT RUN.
- * - Fails if any permissive OR branch (`||` or `\bor\b`) exists anywhere in the expression.
- * - Splits top-level `&&` clauses and requires an exact equality check locking
- *   `assertion.repository == '<expectedRepo>'`.
- * - Rejects unexpected negation (`!=`, `!(`) or ambiguous syntax as FAIL / INDETERMINATE.
- * - Does NOT claim to prove live STS token exchange denial.
+ * R40-04 & R40-10: Simplified static validator for WIF attributeCondition.
+ * IMPORTANT: This is NOT a full CEL parser. A PASS result only confirms that
+ * the expression matches the supported simple conjunction subset containing an
+ * exact `assertion.repository == '<expectedRepo>'` check with no detected OR
+ * branches. It does NOT prove effective live STS authorization denial.
  */
 export function validateWifRepositoryCondition(condition, expectedRepo = EXPECTED_REPO) {
+  const validatorScope = 'simplified-expression-subset (not a full CEL parser)';
+  const disclaimer =
+    'Matches supported conjunction subset only; NOT a full CEL parser and does NOT prove effective WIF/STS denial.';
+
   if (condition === undefined || condition === null) {
     return {
       status: 'NOT RUN',
+      validatorScope,
+      disclaimer,
       reason: 'No WIF attributeCondition evidence supplied.',
     };
   }
   if (typeof condition !== 'string' || condition.trim().length === 0) {
     return {
       status: 'NOT RUN',
+      validatorScope,
+      disclaimer,
       reason: 'WIF attributeCondition is empty.',
     };
   }
 
   const trimmed = condition.trim();
 
-  // Permissive OR branches could allow alternative repositories to pass.
   if (trimmed.includes('||') || /\bor\b/i.test(trimmed)) {
     return {
       status: 'FAIL',
+      validatorScope,
+      disclaimer,
       reason: `WIF attributeCondition contains a permissive OR branch: "${trimmed}"`,
     };
   }
 
-  // Disallow parentheses or negation around conjunctions if ambiguous.
   if (trimmed.includes('!=') || /!\s*\(/.test(trimmed)) {
     return {
       status: 'FAIL',
+      validatorScope,
+      disclaimer,
       reason: `WIF attributeCondition contains negation that cannot guarantee repo lock: "${trimmed}"`,
     };
   }
 
-  // Split conjunctions and validate each clause structure.
   const clauses = trimmed.split('&&').map((c) => c.trim());
   if (clauses.some((c) => c.length === 0)) {
     return {
       status: 'INDETERMINATE',
+      validatorScope,
+      disclaimer,
       reason: `WIF attributeCondition has malformed conjunction: "${trimmed}"`,
     };
   }
@@ -209,9 +227,10 @@ export function validateWifRepositoryCondition(condition, expectedRepo = EXPECTE
 
   const matchedExactRepo = clauses.some((c) => exactRepoClause.test(c));
   if (!matchedExactRepo) {
-    const mentionsRepo = clauses.some((c) => /assertion\.repository\b/.test(c));
     return {
-      status: mentionsRepo ? 'FAIL' : 'FAIL',
+      status: 'FAIL',
+      validatorScope,
+      disclaimer,
       reason: `WIF attributeCondition does not contain an exact equality lock assertion.repository=='${expectedRepo}': "${trimmed}"`,
     };
   }
@@ -220,21 +239,25 @@ export function validateWifRepositoryCondition(condition, expectedRepo = EXPECTE
   if (hasUnknownClause) {
     return {
       status: 'INDETERMINATE',
+      validatorScope,
+      disclaimer,
       reason: `WIF attributeCondition contains complex/unrecognized clause(s) alongside repo lock: "${trimmed}"`,
     };
   }
 
   return {
     status: 'PASS',
-    reason: `All conjunction clauses strictly lock repository to ${expectedRepo} (no permissive OR branches).`,
+    validatorScope,
+    disclaimer,
+    reason: `All conjunction clauses strictly match the supported subset locking repository to ${expectedRepo}.`,
   };
 }
 
 /**
- * R40-03: Evaluates static IAM/WIF checks distinguishing project-level bindings,
- * resource-level bindings, and custom roles.
- * Never returns PASS when required resource-level evidence is absent.
- * Static evaluation does NOT prove effective IAM denial.
+ * R40-03 & R40-09: Evaluates static IAM/WIF checks distinguishing project-level
+ * bindings, resource-level bindings, custom roles, and explicit snapshot
+ * completeness (`projectBindingsComplete`, `resourceBindingsComplete`).
+ * Never returns PASS when evidence completeness is not explicitly confirmed.
  */
 export function evaluateStaticNegativeChecks(evidence) {
   const projectBindings = Array.isArray(evidence?.projectBindings)
@@ -243,6 +266,8 @@ export function evaluateStaticNegativeChecks(evidence) {
   const resourceBindings = Array.isArray(evidence?.resourceBindings)
     ? evidence.resourceBindings
     : null;
+  const projectBindingsComplete = evidence?.projectBindingsComplete === true;
+  const resourceBindingsComplete = evidence?.resourceBindingsComplete === true;
   const wifCondition = evidence?.wifAttributeCondition;
 
   return NEGATIVE_AUTHZ_TESTS.map((spec) => {
@@ -265,8 +290,9 @@ export function evaluateStaticNegativeChecks(evidence) {
         checkType: spec.checkType,
         expectedResult: spec.expectedResult,
         status: wif.status,
+        validatorScope: wif.validatorScope,
         reason: wif.reason,
-        disclaimer: 'Static expression validation only; does not prove live STS denial.',
+        disclaimer: wif.disclaimer,
       };
     }
 
@@ -281,15 +307,30 @@ export function evaluateStaticNegativeChecks(evidence) {
       };
     }
 
-    const requiresResourceEvidence = ['NEG-06', 'NEG-07', 'NEG-08', 'NEG-09'].includes(spec.id);
-    if (requiresResourceEvidence && !resourceBindings) {
+    if (!projectBindingsComplete) {
       return {
         id: spec.id,
         executionPhase: spec.executionPhase,
         checkType: spec.checkType,
         expectedResult: spec.expectedResult,
         status: 'INDETERMINATE',
-        reason: 'Required resourceBindings evidence is absent; cannot conclude static DENIED from project-level bindings alone.',
+        reason:
+          'projectBindings snapshot completeness not confirmed (projectBindingsComplete !== true); empty/partial list cannot establish static DENIED.',
+        disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
+      };
+    }
+
+    const requiresResourceEvidence = ['NEG-06', 'NEG-07', 'NEG-08', 'NEG-09'].includes(spec.id);
+    if (requiresResourceEvidence && (!resourceBindings || !resourceBindingsComplete)) {
+      return {
+        id: spec.id,
+        executionPhase: spec.executionPhase,
+        checkType: spec.checkType,
+        expectedResult: spec.expectedResult,
+        status: 'INDETERMINATE',
+        reason:
+          'Complete resourceBindings snapshot not confirmed (requires resourceBindings array and resourceBindingsComplete === true).',
+        disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
       };
     }
 
@@ -364,15 +405,16 @@ export function evaluateStaticNegativeChecks(evidence) {
       expectedResult: spec.expectedResult,
       status: 'PASS',
       observedRoles: observed,
-      evidenceScope: requiresResourceEvidence ? 'project+resource' : 'project',
-      reason: 'Supplied static IAM evidence contains no forbidden or unevaluable custom role.',
+      evidenceScope: requiresResourceEvidence ? 'project+resource (complete snapshot)' : 'project (complete snapshot)',
+      reason: 'Supplied complete static IAM snapshot contains no forbidden or unevaluable custom role.',
       disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
     };
   });
 }
 
 /**
- * R40-05: Separates unit test execution, static IAM/WIF evaluation, and live probes.
+ * R40-05 / R40-09 / R40-10: Separates unit test execution, static IAM/WIF
+ * evaluation (with explicit limitations), and live probes.
  */
 export function buildSeparatedVerificationReport(evidence = null) {
   const evaluations = evaluateStaticNegativeChecks(evidence);
@@ -389,7 +431,9 @@ export function buildSeparatedVerificationReport(evidence = null) {
       note: 'Populated separately by node:test; mocked success does not imply IAM/WIF compliance.',
     },
     staticEvidenceEvaluation: {
-      disclaimer: 'Static checks inspect supplied snapshots only and do NOT prove effective IAM or STS denial.',
+      disclaimer:
+        'Static checks inspect supplied snapshots only and do NOT prove effective IAM or live STS denial.',
+      limitations: STATIC_IAM_LIMITATIONS,
       counts: {
         PASS: staticResults.filter((r) => r.status === 'PASS').length,
         FAIL: staticResults.filter((r) => r.status === 'FAIL').length,
