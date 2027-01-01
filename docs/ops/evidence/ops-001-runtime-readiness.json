@@ -57,6 +57,27 @@
     { "id": "OPS-GAP-06", "domain": "OPS-07", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-03"], "title": "No explicit SIGTERM drain handler, rollback runbook, or RTO/RPO targets" },
     { "id": "OPS-GAP-07", "domain": "OPS-05", "priority": "P3", "scope": "repo hygiene", "evidenceIds": ["EV-09"], "title": ".gcloudignore omits non-runtime files" }
   ],
+  "repositoryInventory": {
+    "baselineSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690",
+    "totalTrackedFiles": 73,
+    "rootEntries": [
+      ".firebaserc", ".gcloudignore", ".github", ".gitignore", "README.md", "TASKS.md",
+      "bun.lock", "firebase-applet-config.json", "firebase-blueprint.json", "firestore.rules",
+      "index.html", "package-lock.json", "package.json", "scripts", "server.js", "server",
+      "src", "test", "tsconfig.json", "vite.config.ts"
+    ],
+    "workflowsOnBaseline": [
+      ".github/workflows/page-builder-validation.yml",
+      ".github/workflows/quality.yml"
+    ],
+    "checks": [
+      { "id": "INV-02", "method": "filename regex for Dockerfile/.nvmrc/.node-version/cloudbuild/apphosting/firebase.json/firestore.indexes.json/service.yaml/terraform/runbook/alert/monitor/ops/slo/rto/rpo", "matchCount": 0 },
+      { "id": "INV-03", "method": "git grep -n -E 'SIGTERM|SIGINT|server\\.close|graceful' -- server/ server.js src/", "matchCount": 0 },
+      { "id": "INV-04", "method": "git grep -n -E 'winston|pino|bunyan|log4js|@google-cloud/logging' -- package.json server/ server.js", "matchCount": 0 },
+      { "id": "INV-05", "method": "git grep -n '\"engines\"' -- package.json", "matchCount": 0 }
+    ],
+    "scopeNote": "Absence in Git at ccb5ef559a6a84db487c79254b7b0f2032d08690 does not prove absence of out-of-band deployed controls."
+  },
   "compliance": {
     "productionAccessed": false,
     "secretsRetrieved": false,

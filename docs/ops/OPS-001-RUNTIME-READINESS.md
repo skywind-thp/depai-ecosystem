@@ -20,7 +20,7 @@
 | **`OPS-01`** | Runtime baseline | **`GAP`** | **`NOT ASSESSED`** | `EV-01`, `EV-02` | No `Dockerfile`, `.nvmrc`, `.node-version`, or `package.json#engines`. Baseline CI uses Node `24.12.0` (`quality.yml`) and `24` (`page-builder-validation.yml`); unmerged QE PRs propose `22`. Actual Cloud Run Node version unverified. |
 | **`OPS-02`** | Configuration | **`OBSERVATION`** | **`NOT ASSESSED`** | `EV-03`, `EV-04`, `EV-05`, `EV-06` | Env vars (names/defaults only): `PORT` (`8080`), `K_SERVICE` (`0.0.0.0` vs `127.0.0.1`), `TRUST_PROXY` (`=== 'true'` → `1` hop, else `false`), `NODE_ENV` (`=== 'production'` → `maxAge: '1h'`, else `0`). `.firebaserc` maps both `default` and `production` to `upbeat-antonym-t3zd3` (no separate staging project declared in this repo; external staging not disproven). `TRUST_PROXY=true` suitability depends on actual Cloud Run proxy chain (`NOT ASSESSED`). |
 | **`OPS-03`** | Firebase / Auth | **`OBSERVATION`** | **`NOT ASSESSED`** | `EV-07` | Source uses `adminAuth.verifyIdToken(token, true)` and requires `admin === true` custom claim; `partner-requests` requires `email_verified === true`. Authorized domains, claim provisioning SOP, and service-account identity require separate read-only access. |
-| **`OPS-04`** | Firestore operations | **`GAP`** | **`NOT ASSESSED`** | `EV-08` | Code writes `expiresAt` (`windowStart + windowMs * 2`) to `_api_rate_limits` and queries `versions` ordered by `version desc`, with no `firestore.indexes.json`, `firebase.json`, or TTL manifest in Git. Absence from Git does **not** prove TTL or indexes are missing in live Firestore; live TTL/index/backup status remains **`NOT ASSESSED`**. |
+| **`OPS-04`** | Firestore operations | **`GAP`** | **`NOT ASSESSED`** | `EV-08`, `INV-02` | Code writes `expiresAt` (`windowStart + windowMs * 2`) to `_api_rate_limits`. Repository inventory found no `firestore.indexes.json`, `firebase.json`, or TTL manifest in Git (`MATCH_COUNT=0`). Absence from Git does **not** prove TTL or indexes are missing in live Firestore; live TTL/index/backup status remains **`NOT ASSESSED`**. *(Note: single-field ordering on `versions` uses Firestore's automatic single-field index by default unless exempted, so no composite index claim is made.)* |
 | **`OPS-05`** | Cloud Run posture | **`GAP`** *(no IaC / hygiene note)* | **`NOT ASSESSED`** | `EV-03`, `EV-09` | No `service.yaml`, `cloudbuild.yaml`, `apphosting.yaml`, or Terraform manifest in repo. `.gcloudignore` does not exclude `docs/`, `scripts/`, `test/`, or emulator JSON configs (deployment-package hygiene observation). IAM, ingress, concurrency, scaling, timeout, region, CPU/RAM remain **`NOT ASSESSED`**. |
 | **`OPS-06`** | Observability | **`GAP`** | **`NOT ASSESSED`** | `EV-04`, `EV-10` | Logging uses plain `console`; no structured JSON logger, alert config, or runbook files exist in repo. Does **not** prove Cloud Logging, alerts, or runbooks are absent in the deployed environment. `/api/health` (`Cache-Control: no-store`) reports `firestore: "configured"` when an Admin SDK handle exists — **not** a live dependency-readiness check. |
 | **`OPS-07`** | Availability & recovery | **`GAP`** | **`NOT ASSESSED`** | `EV-03`, `EV-07`, `EV-08` | Baseline `server/start.js` has no explicit `SIGTERM` HTTP server close/drain handler — a **code-level resilience concern** (in-flight request draining not explicitly controlled), not proof of failed Cloud Run shutdown. Actual termination behavior, rollback posture, PITR/backups, and RTO/RPO remain **`NOT ASSESSED`**. *(Contextual evidence only — NOT baseline evidence: unmerged PR #19 QE-002 @ `1d860377` artifact `18362989936` and PR #23 QE-004 @ `6384c5f6` artifact `18367003356` tested local fail-closed `503` behaviors against emulators/fault-injection mocks.)* |
@@ -57,6 +57,24 @@
 | `OPS-GAP-05` | `OPS-06` | **P2** | Repo *(live `NOT ASSESSED`)* | No repo-defined structured logging, alert rules, or runbooks; `/api/health` is handle-presence only | `EV-04`, `EV-10` | Define structured logging/alerting/runbook & confirm Cloud Monitoring setup |
 | `OPS-GAP-06` | `OPS-07` | **P2** | Repo *(live `NOT ASSESSED`)* | No explicit `SIGTERM` drain handler; no rollback runbook or documented RTO/RPO targets | `EV-03` | Document rollback/DR runbook & evaluate graceful shutdown in a separate PR |
 | `OPS-GAP-07` | `OPS-05` | **P3** | Repo hygiene | `.gcloudignore` omits `docs/`, `scripts/`, `test/`, and emulator JSON configs | `EV-09` | Exclude non-runtime files in separate hygiene PR (after confirming deploy build context) |
+
+---
+
+## Reproducible Repository Inventory (`ccb5ef559a6a84db487c79254b7b0f2032d08690`)
+
+Executed read-only against the exact baseline tree (`git ls-tree` and `git grep`):
+
+| Check ID | Command / Method | Exact Result | Supports |
+| --- | --- | --- | --- |
+| **`INV-01`** | `git ls-tree -r --name-only ccb5ef559a6a84db487c79254b7b0f2032d08690` | `TOTAL_TRACKED_FILES=73` | Baseline scope snapshot |
+| **`INV-02`** | Regex filter on tracked paths: `(^|/)(\.nvmrc|\.node-version|Dockerfile.*|docker-compose.*|cloudbuild.*|apphosting.*|firebase\.json|firestore\.indexes\.json|service\.ya?ml|terraform.*|\.tf$|runbook.*|alert.*|monitor.*|ops/.*|slo.*|rto.*|rpo.*)$` | `MATCH_COUNT=0` | `OPS-01`, `OPS-04`, `OPS-05`, `OPS-06`, `OPS-07` |
+| **`INV-03`** | `git grep -n -E "SIGTERM|SIGINT|server\.close|graceful" ccb5ef55... -- server/ server.js src/` | `MATCH_COUNT=0` | `OPS-07`, `OPS-GAP-06` |
+| **`INV-04`** | `git grep -n -E "winston|pino|bunyan|log4js|@google-cloud/logging" ccb5ef55... -- package.json server/ server.js` | `MATCH_COUNT=0` | `OPS-06`, `OPS-GAP-05` |
+| **`INV-05`** | `git grep -n '"engines"' ccb5ef55... -- package.json` | `MATCH_COUNT=0` | `OPS-01`, `OPS-GAP-01` |
+| **`INV-06`** | Tracked paths matching `.github/workflows/*` | `.github/workflows/page-builder-validation.yml`, `.github/workflows/quality.yml` (2 files) | `OPS-01`, `OPS-08` |
+| **`INV-07`** | `git ls-tree --name-only ccb5ef55...` (root entries) | `.firebaserc`, `.gcloudignore`, `.github`, `.gitignore`, `README.md`, `TASKS.md`, `bun.lock`, `firebase-applet-config.json`, `firebase-blueprint.json`, `firestore.rules`, `index.html`, `package-lock.json`, `package.json`, `scripts`, `server.js`, `server`, `src`, `test`, `tsconfig.json`, `vite.config.ts` | Baseline inventory |
+
+*Scope limitation:* Absence in `INV-01`..`INV-07` proves absence from Git at `ccb5ef559a6a84db487c79254b7b0f2032d08690` **only**; it does not prove absence of out-of-band Cloud Run, Firestore, IAM, logging, alerting, or runbook controls.
 
 ---
 
