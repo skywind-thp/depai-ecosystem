@@ -82,6 +82,7 @@ All PRs below are **OPEN & unmerged** — **NOT** part of baseline `ccb5ef559a6a
 | **`EV2-07`** | [server/middleware/rate-limit.js#L33](https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/middleware/rate-limit.js#L33) + `OPS-001 INV-02` | `REL-06`, `REL-GAP-05` |
 | **`EV2-08`** | `OPS-001 INV-02` (no matching deploy/rollback manifest path found in reviewed repo) | `REL-07`, `REL-GAP-06` |
 | **`EV2-09`** | [server/routes/health.js#L8-L13](https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/routes/health.js#L8-L13) + `OPS-001 INV-02/INV-03/INV-04` | `REL-08`, `REL-GAP-07` |
+| **`EV2-10`** | Session-level read-only tool/credential availability check (`2027-01-01T07:10+07:00`: `Get-Command gcloud,firebase,node,bq` → `NOT_INSTALLED`; boolean presence checks for `GOOGLE_APPLICATION_CREDENTIALS`, `FIREBASE_TOKEN`, `CLOUDSDK_CONFIG` → `False`; no values printed). Reflects session availability only — says nothing about actual production configuration. | `REL-GAP-04` |
 
 ---
 
@@ -95,9 +96,9 @@ All PRs below are **OPEN & unmerged** — **NOT** part of baseline `ccb5ef559a6a
 | ID | Priority | Category | Responsible Role | Issue | Closure Verification Required (on RC + Target Env) |
 | --- | --- | --- | --- | --- | --- |
 | `REL-GAP-01` | **P1** | Release-blocking | Release Manager / Repo Owner | No RC SHA, tag, changelog, or release approval (`EV2-01`) | Named RC SHA, tag, scope changelog, and written owner approval |
-| `REL-GAP-02` | **P1** | Release-blocking | Engineering Lead / Repo Owner | Unmerged QE/OPS PRs (`#17/#19/#20/#23/#25`); baseline CI `contents: write` (`EV2-02`) | Approved PRs merged & required checks verified passing on the target RC branch |
+| `REL-GAP-02` | **P1** | Release-blocking | Engineering Lead / Repo Owner | Unmerged executable QE PRs (`#17/#19/#20/#23`); baseline CI `contents: write` (`EV2-02`) *(Note: PR `#25` is accepted OPS-001 documentation only, not a P1 executable release blocker)* | Approved executable QE PRs merged & required checks verified passing on the target RC branch |
 | `REL-GAP-03` | **P1** | Pre-release evidence | Platform / Cloud Ops + Eng Lead | No matching Node runtime declaration (`INV-02/05`); CI drift; `bun.lock` vs `package-lock.json` (`EV2-03`) | Confirmed Cloud Run Node version + declared authoritative lockfile (`npm ci`) + green build on RC |
-| `REL-GAP-04` | **P1** | Pre-release evidence | Platform / Cloud Ops | All live Cloud Run/IAM/Auth/Firestore/Observability checks `NOT ASSESSED` (no read-only CLI/identity) | Redacted read-only metadata evidence from an authorized environment (`roles/*.viewer`) |
+| `REL-GAP-04` | **P1** | Pre-release evidence | Platform / Cloud Ops | All live Cloud Run/IAM/Auth/Firestore/Observability checks `NOT ASSESSED` (`EV2-10`: no read-only CLI/identity in session) | Redacted read-only metadata evidence from an authorized environment (`roles/*.viewer`) |
 | `REL-GAP-05` | **P1** | Pre-release evidence | Platform / Cloud Ops | No matching Firestore TTL/index manifest found in repo; live backups/PITR `NOT ASSESSED` (`EV2-07`) | Read-only verification of live TTL on `_api_rate_limits.expiresAt`, indexes, and backup/PITR schedule |
 | `REL-GAP-06` | **P2** | Pre-release evidence | Platform / Cloud Ops | No matching deployment/rollback runbook or tested rollback evidence in repo (`EV2-08`) | Approved deployment/rollback runbook + non-production rollback rehearsal record |
 | `REL-GAP-07` | **P2** | Post-release / Ops | Platform / Cloud Ops + Eng Lead | Plain `console` logs, handle-presence `/api/health`, no matching `SIGTERM`/alerts/RTO/RPO (`EV2-09`) | Confirmed Cloud Logging/alerting/on-call owner; documented RTO/RPO targets |
