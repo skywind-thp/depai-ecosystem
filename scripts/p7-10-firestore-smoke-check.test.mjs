@@ -188,7 +188,7 @@ test('R40-02/R40-08: expected target is immutable and cannot be overridden by ca
   assert.equal(db.getTxCalls(), 0);
 });
 
-test('R40-07: concurrent foreign document appearing before transaction is NEVER deleted during cleanup', async () => {
+test('R40-07/R40-11: concurrent foreign document is NEVER deleted even if caller passes matching ownershipToken', async () => {
   const warnings = [];
   const db = createMockFirestore({ injectForeignDocBeforeTx: true });
 
@@ -197,7 +197,8 @@ test('R40-07: concurrent foreign document appearing before transaction is NEVER 
     runId: 'concurr01',
     target: VALID_TARGET,
     allowLiveWrite: true,
-    ownershipToken: 'my-own-token-123',
+    // Attempt to spoof the foreign document's token; must be ignored by R40-11
+    ownershipToken: 'foreign-token-999',
     onCleanupWarning: (msg) => warnings.push(msg),
   });
 
@@ -269,7 +270,6 @@ test('C-02: connectivity read and transaction probe succeed cleanly with explici
     runId: 'txcheck01',
     target: VALID_TARGET,
     allowLiveWrite: true,
-    ownershipToken: 'tok-clean-1',
     now: () => new Date('2027-01-01T09:00:00Z'),
   });
   assert.equal(txRes.status, 'PASS');
@@ -287,7 +287,6 @@ test('C-02: finally cleanup runs when readback fails and emits warning if delete
     runId: 'failread01',
     target: VALID_TARGET,
     allowLiveWrite: true,
-    ownershipToken: 'tok-fail-1',
   });
   assert.equal(failRes.status, 'FAIL');
   assert.equal(failRes.cleanupStatus, 'CLEANED');
@@ -301,7 +300,6 @@ test('C-02: finally cleanup runs when readback fails and emits warning if delete
     runId: 'faildel01',
     target: VALID_TARGET,
     allowLiveWrite: true,
-    ownershipToken: 'tok-fail-2',
     onCleanupWarning: (msg) => warnings.push(msg),
   });
   assert.equal(warnRes.status, 'FAIL');
