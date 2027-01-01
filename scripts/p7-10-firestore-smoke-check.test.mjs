@@ -155,14 +155,14 @@ test('R40-02/R40-08: expected target is immutable and cannot be overridden by ca
 
   // Even if caller passes a matching second arg attempting to override expected target, it MUST fail
   const wrongTarget = {
-    projectId: 'poetic-abacus-499707-m2',
+    projectId: 'upbeat-antonym-t3zd3',
     databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
   };
   assert.throws(() => validateFirestoreTarget(wrongTarget, wrongTarget));
   assert.throws(() =>
     validateFirestoreTarget({
       projectId: EXPECTED_FIREBASE_PROJECT_ID,
-      databaseId: '(default)',
+      databaseId: 'depai-ecosystem-db',
     }),
   );
 
