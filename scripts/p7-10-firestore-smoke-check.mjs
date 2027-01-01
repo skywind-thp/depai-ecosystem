@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 export const SMOKE_COLLECTION = '_ops_smoke_tests';
 export const SMOKE_DOC_PREFIX = 'p7_10_';
-export const EXPECTED_FIREBASE_PROJECT_ID = 'upbeat-antonym-t3zd3';
-export const EXPECTED_FIRESTORE_DATABASE_ID = 'depai-ecosystem-db';
+export const EXPECTED_FIREBASE_PROJECT_ID = 'poetic-abacus-499707-m2';
+export const EXPECTED_FIRESTORE_DATABASE_ID = '(default)';
 export const LOCKED_FIRESTORE_TARGET = Object.freeze({
   projectId: EXPECTED_FIREBASE_PROJECT_ID,
   databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
@@ -137,7 +137,7 @@ export async function runFirestoreConnectivityRead({ db, runId, target }) {
       layer: 'firestore_connectivity_read',
       status: 'BLOCKED',
       fixturePath: fixture.fullPath,
-      reason: 'Firestore client not provided (requires authorized Runtime SA & cross-project IAM on upbeat-antonym-t3zd3).',
+      reason: 'Firestore client not provided (requires authorized Runtime SA & cross-project IAM on poetic-abacus-499707-m2).',
     };
   }
   const docRef = db.collection(fixture.collection).doc(fixture.docId);
@@ -193,7 +193,7 @@ export async function runFirestoreTransactionProbe({
       fixturePath: fixture.fullPath,
       writeAttempted: false,
       cleanupStatus: 'NOT RUN',
-      reason: 'Firestore client not provided (requires explicit live authorization & cross-project IAM on upbeat-antonym-t3zd3).',
+      reason: 'Firestore client not provided (requires explicit live authorization & cross-project IAM on poetic-abacus-499707-m2).',
     };
   }
 
@@ -345,7 +345,7 @@ export function buildDryRunReport(runId = 'dryrun01') {
         {
           layer: 'firestore_connectivity_read',
           status: 'BLOCKED',
-          reason: 'Live Firestore read requires Runtime SA cross-project IAM on upbeat-antonym-t3zd3 (not authorized).',
+          reason: 'Live Firestore read requires Runtime SA cross-project IAM on poetic-abacus-499707-m2 (not authorized).',
         },
         {
           layer: 'firestore_transaction_probe',
