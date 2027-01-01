@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GCP_PROJECT_ID: upbeat-antonym-t3zd3
+  GCP_PROJECT_ID: poetic-abacus-499707-m2
   CLOUD_RUN_REGION: asia-southeast1
   CLOUD_RUN_SERVICE: depai
 
@@ -79,7 +79,7 @@ jobs:
             exit 1
           fi
 
-          if [ "${GCP_PROJECT_ID}" != "upbeat-antonym-t3zd3" ] || [ "${CLOUD_RUN_REGION}" != "asia-southeast1" ] || [ "${CLOUD_RUN_SERVICE}" != "depai" ]; then
+          if [ "${GCP_PROJECT_ID}" != "poetic-abacus-499707-m2" ] || [ "${CLOUD_RUN_REGION}" != "asia-southeast1" ] || [ "${CLOUD_RUN_SERVICE}" != "depai" ]; then
             echo "::error::Unexpected deployment target (${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE})"
             exit 1
           fi
@@ -146,8 +146,8 @@ jobs:
             --source . \
             --project="${GCP_PROJECT_ID}" \
             --region="${CLOUD_RUN_REGION}" \
-            --build-service-account="depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com" \
-            --service-account="depai-cloud-run-runtime@poetic-abacus-499707-m2.iam.gserviceaccount.com" \
+            --build-service-account="depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com"
+            --service-account="depai-cloud-run-runtime@poetic-abacus-499707-m2.iam.gserviceaccount.com"
             --no-traffic \
             --tag="${CANARY_TAG}" \
             --labels="git-sha=${DEPLOY_SHA:0:12}" \
@@ -233,7 +233,7 @@ jobs:
           echo "::error::Live post-promotion health check failed (${SERVICE_URL}/api/health). Triggering automatic rollback."
           exit 1
 
-      - name: Automatic rollback on failure (scoped to depai / asia-southeast1 / upbeat-antonym-t3zd3)
+      - name: Automatic rollback on failure (scoped to depai / asia-southeast1 / poetic-abacus-499707-m2)
         id: rollback
         if: failure() && steps.prev_traffic.outputs.has_previous == 'true'
         env:
