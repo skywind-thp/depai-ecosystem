@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 
 export const SMOKE_COLLECTION = '_ops_smoke_tests';
 export const SMOKE_DOC_PREFIX = 'p7_10_';
+export const EXPECTED_FIREBASE_PROJECT_ID = 'upbeat-antonym-t3zd3';
+export const EXPECTED_FIRESTORE_DATABASE_ID = 'depai-ecosystem-db';
 export const FORBIDDEN_BUSINESS_COLLECTIONS = Object.freeze([
   'contact',
   'contact_messages',
@@ -11,6 +13,40 @@ export const FORBIDDEN_BUSINESS_COLLECTIONS = Object.freeze([
   'rate_limits',
   'users',
 ]);
+
+/**
+ * R40-02: Validates explicit target GCP project ID and Firestore database ID.
+ * Never infers target identity from the Firestore client object.
+ */
+export function validateFirestoreTarget(
+  target,
+  expected = {
+    projectId: EXPECTED_FIREBASE_PROJECT_ID,
+    databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
+  },
+) {
+  if (!target || typeof target !== 'object') {
+    throw new Error('Missing Firestore target configuration (projectId and databaseId required).');
+  }
+  const { projectId, databaseId } = target;
+  if (typeof projectId !== 'string' || projectId.trim().length === 0) {
+    throw new Error('Missing or invalid target.projectId.');
+  }
+  if (typeof databaseId !== 'string' || databaseId.trim().length === 0) {
+    throw new Error('Missing or invalid target.databaseId.');
+  }
+  if (projectId !== expected.projectId) {
+    throw new Error(
+      `Target projectId mismatch: expected "${expected.projectId}", received "${projectId}".`,
+    );
+  }
+  if (databaseId !== expected.databaseId) {
+    throw new Error(
+      `Target databaseId mismatch: expected "${expected.databaseId}", received "${databaseId}".`,
+    );
+  }
+  return { projectId, databaseId };
+}
 
 /**
  * Builds and validates an isolated non-business fixture path:
@@ -90,9 +126,11 @@ export async function runHealthInitCheck({ baseUrl, fetchFn = globalThis.fetch }
 /**
  * Layer 2: Firestore connectivity READ check on an isolated fixture path.
  */
-export async function runFirestoreConnectivityRead({ db, runId }) {
+export async function runFirestoreConnectivityRead({ db, runId, target, expectedTarget }) {
   const fixture = buildSmokeFixturePath(runId);
   assertNotBusinessCollection(fixture.collection);
+  validateFirestoreTarget(target, expectedTarget);
+
   if (!db) {
     return {
       layer: 'firestore_connectivity_read',
@@ -116,23 +154,41 @@ export async function runFirestoreConnectivityRead({ db, runId }) {
 
 /**
  * Layer 3: Non-destructive 6-step functional READ/WRITE transaction probe.
+ * R40-01: Enforces explicit `allowLiveWrite === true` guard inside this function.
+ * R40-02: Validates explicit `target.projectId` and `target.databaseId` before any db call.
  * Guarantees `try/finally` cleanup even if transaction write or readback fails.
  */
 export async function runFirestoreTransactionProbe({
   db,
   runId,
+  target,
+  expectedTarget,
+  allowLiveWrite = false,
   now = () => new Date(),
   ttlMs = 3600_000,
   onCleanupWarning = (msg) => console.warn(msg),
 }) {
   const fixture = buildSmokeFixturePath(runId);
   assertNotBusinessCollection(fixture.collection);
+  validateFirestoreTarget(target, expectedTarget);
+
+  if (allowLiveWrite !== true) {
+    return {
+      layer: 'firestore_transaction_probe',
+      status: 'BLOCKED',
+      fixturePath: fixture.fullPath,
+      writeAttempted: false,
+      cleanupStatus: 'NOT RUN',
+      reason: 'Execution guard active: allowLiveWrite must be explicitly set to true.',
+    };
+  }
 
   if (!db) {
     return {
       layer: 'firestore_transaction_probe',
       status: 'BLOCKED',
       fixturePath: fixture.fullPath,
+      writeAttempted: false,
       cleanupStatus: 'NOT RUN',
       reason: 'Firestore client not provided (requires explicit live authorization & cross-project IAM on upbeat-antonym-t3zd3).',
     };
@@ -179,6 +235,7 @@ export async function runFirestoreTransactionProbe({
       layer: 'firestore_transaction_probe',
       status: 'PASS',
       fixturePath: fixture.fullPath,
+      writeAttempted: true,
       writeVerified: true,
     };
   } catch (err) {
@@ -211,6 +268,7 @@ export async function runFirestoreTransactionProbe({
       layer: 'firestore_transaction_probe',
       status: 'FAIL',
       fixturePath: fixture.fullPath,
+      writeAttempted,
       cleanupStatus,
       reason: probeError.message,
     };
@@ -228,25 +286,40 @@ export function buildDryRunReport(runId = 'dryrun01') {
   return {
     task: 'P7-10 C-02',
     mode: 'dry-run',
+    target: {
+      projectId: EXPECTED_FIREBASE_PROJECT_ID,
+      databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
+    },
     productionWritePerformed: false,
     fixturePath: fixture.fullPath,
-    checks: [
-      {
-        layer: 'health_init',
-        status: 'NOT RUN',
-        proves: 'Dependency initialization only (/api/health does not call Firestore).',
-      },
-      {
-        layer: 'firestore_connectivity_read',
-        status: 'BLOCKED',
-        reason: 'Live Firestore read requires Runtime SA cross-project IAM on upbeat-antonym-t3zd3 (not authorized).',
-      },
-      {
-        layer: 'firestore_transaction_probe',
-        status: 'BLOCKED',
-        reason: 'Live Firestore write forbidden in repository-only P7-10 scope; awaits P7-11 + IAM grant + explicit authorization.',
-      },
-    ],
+    unitTestExecution: {
+      status: 'NOT RUN',
+      note: 'Reported separately by test runner (mocked tests do not prove live Firestore access).',
+    },
+    staticEvidenceEvaluation: {
+      status: 'NOT RUN',
+      note: 'No live IAM/Firestore evidence evaluated by dry-run CLI.',
+    },
+    liveAuthorizationProbes: {
+      status: 'BLOCKED',
+      checks: [
+        {
+          layer: 'health_init',
+          status: 'NOT RUN',
+          proves: 'Dependency initialization only (/api/health does not call Firestore).',
+        },
+        {
+          layer: 'firestore_connectivity_read',
+          status: 'BLOCKED',
+          reason: 'Live Firestore read requires Runtime SA cross-project IAM on upbeat-antonym-t3zd3 (not authorized).',
+        },
+        {
+          layer: 'firestore_transaction_probe',
+          status: 'BLOCKED',
+          reason: 'Live Firestore write forbidden in repository-only P7-10 scope; awaits P7-11 + IAM grant + explicit authorization.',
+        },
+      ],
+    },
   };
 }
 
