@@ -15,7 +15,8 @@
   },
   "evidenceIndex": [
     { "id": "EV-01", "path": "package.json", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/package.json", "supports": ["OPS-01", "OPS-GAP-01"] },
-    { "id": "EV-02", "path": ".github/workflows/quality.yml, .github/workflows/page-builder-validation.yml", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.github/workflows/quality.yml", "supports": ["OPS-01", "OPS-08", "OPS-GAP-01", "OPS-GAP-03"] },
+    { "id": "EV-02A", "path": ".github/workflows/quality.yml", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.github/workflows/quality.yml", "supports": ["OPS-01", "OPS-08", "OPS-GAP-01", "OPS-GAP-03"] },
+    { "id": "EV-02B", "path": ".github/workflows/page-builder-validation.yml", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.github/workflows/page-builder-validation.yml", "supports": ["OPS-01", "OPS-08", "OPS-GAP-01", "OPS-GAP-03"] },
     { "id": "EV-03", "path": "server/start.js", "lines": "17-33", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/start.js#L17-L33", "supports": ["OPS-02", "OPS-05", "OPS-07", "OPS-GAP-06"] },
     { "id": "EV-04", "path": "server/app.js", "lines": "24-32,53,58", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/app.js#L24-L32", "supports": ["OPS-02", "OPS-06", "OPS-GAP-05"] },
     { "id": "EV-05", "path": "server/config/firebase-admin.js", "lines": "9,25-30", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/config/firebase-admin.js#L9-L30", "supports": ["OPS-02", "OPS-GAP-04"] },
@@ -23,8 +24,7 @@
     { "id": "EV-07", "path": "server/middleware/auth.js", "lines": "47,54,69,74,78", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/middleware/auth.js#L47-L78", "supports": ["OPS-03", "OPS-07"] },
     { "id": "EV-08", "path": "server/middleware/rate-limit.js", "lines": "10,20,33,53", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/middleware/rate-limit.js#L10-L53", "supports": ["OPS-04", "OPS-07", "OPS-GAP-02"] },
     { "id": "EV-09", "path": ".gcloudignore", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.gcloudignore", "supports": ["OPS-05", "OPS-GAP-07"] },
-    { "id": "EV-10", "path": "server/routes/health.js", "lines": "8-13", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/routes/health.js#L8-L13", "supports": ["OPS-06", "OPS-GAP-05"] },
-    { "id": "EV-11", "path": "GitHub API branch-protection query", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": null, "supports": ["OPS-08", "OPS-GAP-03"], "note": "Returned HTTP 404; insufficient alone to claim branches are unprotected without caller permission verification." }
+    { "id": "EV-10", "path": "server/routes/health.js", "lines": "8-13", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/routes/health.js#L8-L13", "supports": ["OPS-06", "OPS-GAP-05"] }
   ],
   "contextualUnmergedQePrs": [
     { "number": 17, "taskId": "QE-001", "headSha": "789659af86f2c964de2a45abe1fa8b067597067e", "state": "OPEN", "draft": true, "includedInBaseline": false },
@@ -39,19 +39,19 @@
     { "name": "NODE_ENV", "default": "non-production", "purpose": "Sets static cache maxAge 1h in production", "evidenceId": "EV-04", "isSecret": false }
   ],
   "domains": [
-    { "id": "OPS-01", "name": "Runtime baseline", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-01", "EV-02"] },
+    { "id": "OPS-01", "name": "Runtime baseline", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-01", "EV-02A", "EV-02B"] },
     { "id": "OPS-02", "name": "Configuration", "repoDeclarationStatus": "OBSERVATION", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-03", "EV-04", "EV-05", "EV-06"] },
     { "id": "OPS-03", "name": "Firebase/Auth", "repoDeclarationStatus": "OBSERVATION", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-07"] },
     { "id": "OPS-04", "name": "Firestore operations", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-08"] },
     { "id": "OPS-05", "name": "Cloud Run posture", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-03", "EV-09"] },
     { "id": "OPS-06", "name": "Observability", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-04", "EV-10"] },
     { "id": "OPS-07", "name": "Availability and recovery", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-03", "EV-07", "EV-08"] },
-    { "id": "OPS-08", "name": "Release controls", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-02", "EV-11"] }
+    { "id": "OPS-08", "name": "Release controls", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-02A", "EV-02B"], "note": "Branch-protection status NOT ASSESSED (requires authorized repository-owner verification)." }
   ],
   "gaps": [
-    { "id": "OPS-GAP-01", "domain": "OPS-01", "priority": "P1", "scope": "repo", "evidenceIds": ["EV-01", "EV-02"], "title": "Undeclared Node runtime & CI version drift" },
+    { "id": "OPS-GAP-01", "domain": "OPS-01", "priority": "P1", "scope": "repo", "evidenceIds": ["EV-01", "EV-02A", "EV-02B"], "title": "Undeclared Node runtime & CI version drift" },
     { "id": "OPS-GAP-02", "domain": "OPS-04", "priority": "P1", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-08"], "title": "Missing Git declarations for Firestore TTL & indexes" },
-    { "id": "OPS-GAP-03", "domain": "OPS-08", "priority": "P1", "scope": "repo (protection NOT ASSESSED)", "evidenceIds": ["EV-02", "EV-11"], "title": "Baseline CI trigger gap, contents:write lockfile auto-commit, and unverified branch protection" },
+    { "id": "OPS-GAP-03", "domain": "OPS-08", "priority": "P1", "scope": "repo (protection NOT ASSESSED)", "evidenceIds": ["EV-02A", "EV-02B"], "title": "Baseline CI trigger gap, contents:write lockfile auto-commit; branch protection NOT ASSESSED" },
     { "id": "OPS-GAP-04", "domain": "OPS-02", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-05", "EV-06"], "title": "No separate staging project declared in .firebaserc" },
     { "id": "OPS-GAP-05", "domain": "OPS-06", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-04", "EV-10"], "title": "No repo-defined structured logging, alerts, or runbooks; health check is handle-presence only" },
     { "id": "OPS-GAP-06", "domain": "OPS-07", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-03"], "title": "No explicit SIGTERM drain handler, rollback runbook, or RTO/RPO targets" },
