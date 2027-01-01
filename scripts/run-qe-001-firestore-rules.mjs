@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { initializeApp as initAdminApp, deleteApp as deleteAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { buildProvenanceFromEnv } from './validate-qe-evidence.mjs';
 
 const rootDir = process.cwd();
 const evidenceDir = path.join(rootDir, 'docs', 'qe', 'evidence');
@@ -606,6 +607,7 @@ async function main() {
     const report = {
       taskId: 'QE-001',
       executedAt: new Date().toISOString(),
+      ...buildProvenanceFromEnv(),
       projectId: DEMO_PROJECT_ID,
       environment: `Firebase Auth Emulator (${AUTH_EMULATOR_HOST}:${AUTH_EMULATOR_PORT}) + Firestore Emulator (${FIRESTORE_EMULATOR_HOST}:${FIRESTORE_EMULATOR_PORT}) with firestore.rules AS-IS`,
       rulesModified: false,

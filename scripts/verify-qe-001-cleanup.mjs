@@ -9,6 +9,7 @@ import {
   terminateProcessGroup,
   waitForPortsClosed,
 } from './run-qe-001-firestore-rules.mjs';
+import { buildProvenanceFromEnv } from './validate-qe-evidence.mjs';
 
 const rootDir = process.cwd();
 const runnerPath = path.join(rootDir, 'scripts', 'run-qe-001-firestore-rules.mjs');
@@ -314,6 +315,7 @@ async function main() {
   const report = {
     taskId: 'QE-17-04',
     executedAt: new Date().toISOString(),
+    ...buildProvenanceFromEnv(),
     platform: process.platform,
     nodeVersion: process.version,
     summary: { total: scenarios.length, passed, failed },

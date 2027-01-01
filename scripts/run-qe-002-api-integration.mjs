@@ -12,6 +12,7 @@ import {
   waitForPort,
   waitForPortsClosed,
 } from './lib/emulator-harness.mjs';
+import { buildProvenanceFromEnv } from './validate-qe-evidence.mjs';
 
 const rootDir = process.cwd();
 const evidenceDir = path.join(rootDir, 'docs', 'qe', 'evidence');
@@ -1205,6 +1206,7 @@ async function main() {
     const report = {
       taskId: 'QE-002',
       executedAt: new Date().toISOString(),
+      ...buildProvenanceFromEnv(),
       projectId: DEMO_PROJECT_ID,
       environment: {
         nodeVersion: process.version,

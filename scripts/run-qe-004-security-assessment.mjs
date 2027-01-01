@@ -8,6 +8,7 @@ import { initializeApp as initAdminApp, deleteApp as deleteAdminApp } from 'fire
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { createApp } from '../server/app.js';
+import { buildProvenanceFromEnv } from './validate-qe-evidence.mjs';
 
 const rootDir = process.cwd();
 const evidenceDir = path.join(rootDir, 'docs', 'security', 'evidence');
@@ -775,6 +776,7 @@ async function main() {
     const report = {
       taskId: 'QE-004',
       executedAt: new Date().toISOString(),
+      ...buildProvenanceFromEnv(),
       baselineSha: BASELINE_SHA,
       projectId: DEMO_PROJECT_ID,
       environment: {
