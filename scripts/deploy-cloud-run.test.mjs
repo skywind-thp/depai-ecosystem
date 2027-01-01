@@ -309,14 +309,123 @@ test('H-02/H-03/H-04 & R2-C02: promote_traffic defaults false, canary isolation 
   assert.match(workflow, /\[ "\$\{CANARY_URL\}" = "\$\{SERVICE_URL\}" \]/);
   assert.match(workflow, /\[ "\$\{CANDIDATE_PCT\}" != "0" \] \|\| \[ "\$\{POST_CANARY_SPEC\}" != "\$\{ROLLBACK_SPEC\}" \]/);
 
-  // 60s total wall-clock readiness deadline handling True / False / Unknown / Missing
-  assert.match(workflow, /DEADLINE=\$\(\( \$\(date \+%s\) \+ 60 \)\)/);
+  // 60s total wall-clock readiness deadline handling True / False / Unknown / Missing + timeout
+  assert.match(workflow, /READINESS_TIMEOUT_SECS="\$\{READINESS_TIMEOUT_SECS:-60\}"/);
+  assert.match(workflow, /DEADLINE=\$\(\( \$\(date \+%s\) \+ READINESS_TIMEOUT_SECS \)\)/);
+  assert.match(workflow, /timeout "\$\{REMAINING\}" gcloud run revisions describe "\$\{NEW_REV\}"/);
+  assert.match(workflow, /if \[ "\$\{NOW_AFTER\}" -ge "\$\{DEADLINE\}" \]/);
   assert.match(workflow, /if \[ "\$\{READY_STATE\}" = "True" \]/);
   assert.match(workflow, /if \[ "\$\{READY_STATE\}" = "False" \]/);
 
   // Post-promotion normalized traffic equality check
   assert.match(workflow, /EXPECTED_SPEC="\$\{NEW_REV\}=100"/);
   assert.match(workflow, /\[ "\$\{POST_PROMOTE_SPEC\}" != "\$\{EXPECTED_SPEC\}" \]/);
+});
+
+test('H-03/R2-C02: executable readiness polling enforces deadline, timeout, and rejects late Ready=True', () => {
+  const match = workflow.match(/(# R2-C02: Total 60s wall-clock deadline[\s\S]*?done)\n\n\s+echo "revision=/);
+  assert.ok(match, 'Could not extract readiness polling block from deploy-cloud-run.yml');
+  const lines = match[1].split('\n');
+  const minIndent = Math.min(
+    ...lines.filter((l) => l.trim().length > 0).map((l) => l.match(/^\s*/)[0].length),
+  );
+  const pollScript = `set -euo pipefail\n${lines.map((l) => l.slice(minIndent)).join('\n')}`;
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-poll-test-'));
+  const binDir = path.join(dir, 'bin');
+  fs.mkdirSync(binDir);
+  const gcloudPath = path.join(binDir, 'gcloud');
+  const countFile = path.join(dir, 'count.txt');
+
+  const mockGcloud = `#!/usr/bin/env bash
+COUNT=0
+if [ -f "${countFile}" ]; then COUNT=$(cat "${countFile}"); fi
+COUNT=$(( COUNT + 1 ))
+echo "$COUNT" > "${countFile}"
+if [ -n "\${MOCK_SLEEP:-}" ]; then sleep "\${MOCK_SLEEP}"; fi
+echo "\${MOCK_REV_JSON}"
+exit 0
+`;
+  fs.writeFileSync(gcloudPath, mockGcloud, { mode: 0o755 });
+
+  const baseEnv = {
+    ...process.env,
+    PATH: `${binDir}${path.delimiter}${process.env.PATH || ''}`,
+    GCP_PROJECT_ID: 'poetic-abacus-499707-m2',
+    CLOUD_RUN_REGION: 'asia-southeast1',
+    NEW_REV: 'depai-00002-abc',
+  };
+
+  try {
+    // 1. Ready=True before deadline -> PASS
+    fs.writeFileSync(countFile, '0');
+    const passRes = spawnSync('bash', ['-c', pollScript], {
+      env: {
+        ...baseEnv,
+        READINESS_TIMEOUT_SECS: '5',
+        MOCK_REV_JSON: JSON.stringify({ status: { conditions: [{ type: 'Ready', status: 'True' }] } }),
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(passRes.status, 0, passRes.stderr || passRes.stdout);
+    assert.equal(fs.readFileSync(countFile, 'utf8').trim(), '1');
+
+    // 2. Ready=False -> FAIL immediately (1 poll only)
+    fs.writeFileSync(countFile, '0');
+    const falseRes = spawnSync('bash', ['-c', pollScript], {
+      env: {
+        ...baseEnv,
+        READINESS_TIMEOUT_SECS: '10',
+        MOCK_REV_JSON: JSON.stringify({ status: { conditions: [{ type: 'Ready', status: 'False' }] } }),
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(falseRes.status, 1);
+    assert.equal(fs.readFileSync(countFile, 'utf8').trim(), '1');
+
+    // 3. Unknown/missing until deadline -> FAIL
+    fs.writeFileSync(countFile, '0');
+    const unknownRes = spawnSync('bash', ['-c', pollScript], {
+      env: {
+        ...baseEnv,
+        READINESS_TIMEOUT_SECS: '1',
+        MOCK_REV_JSON: JSON.stringify({ status: { conditions: [{ type: 'Ready', status: 'Unknown' }] } }),
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(unknownRes.status, 1);
+
+    // 4. gcloud hangs past remaining deadline -> terminated by timeout & FAIL
+    fs.writeFileSync(countFile, '0');
+    const startedAt = Date.now();
+    const hangRes = spawnSync('bash', ['-c', pollScript], {
+      env: {
+        ...baseEnv,
+        READINESS_TIMEOUT_SECS: '1',
+        MOCK_SLEEP: '10',
+        MOCK_REV_JSON: JSON.stringify({ status: { conditions: [{ type: 'Ready', status: 'True' }] } }),
+      },
+      encoding: 'utf8',
+    });
+    const elapsedMs = Date.now() - startedAt;
+    assert.equal(hangRes.status, 1);
+    assert.ok(elapsedMs < 6000, `Expected timeout termination well under 10s, took ${elapsedMs}ms`);
+
+    // 5. Ready=True returned after deadline expires -> FAIL (rejected)
+    fs.writeFileSync(countFile, '0');
+    const lateRes = spawnSync('bash', ['-c', pollScript], {
+      env: {
+        ...baseEnv,
+        READINESS_TIMEOUT_SECS: '2',
+        MOCK_SLEEP: '2',
+        MOCK_REV_JSON: JSON.stringify({ status: { conditions: [{ type: 'Ready', status: 'True' }] } }),
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(lateRes.status, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('R2-C03: canary_smoke and live_smoke require HTTP 200 AND JSON status=="ok" with redacted logs', () => {

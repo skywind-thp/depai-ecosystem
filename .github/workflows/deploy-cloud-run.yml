@@ -210,15 +210,37 @@ jobs:
             exit 1
           fi
 
-          # R2-C02: Total 60s wall-clock deadline (includes gcloud command runtime)
-          DEADLINE=$(( $(date +%s) + 60 ))
+          # R2-C02: Total 60s wall-clock deadline (bounds gcloud runtime & rejects late Ready=True)
+          READINESS_TIMEOUT_SECS="${READINESS_TIMEOUT_SECS:-60}"
+          DEADLINE=$(( $(date +%s) + READINESS_TIMEOUT_SECS ))
           READY_STATE="UNKNOWN"
           while true; do
-            REV_JSON="$(gcloud run revisions describe "${NEW_REV}" \
+            NOW="$(date +%s)"
+            REMAINING=$(( DEADLINE - NOW ))
+            if [ "${REMAINING}" -le 0 ]; then
+              echo "::error::Candidate revision ${NEW_REV} did not reach Ready=True within ${READINESS_TIMEOUT_SECS}s deadline (last state: ${READY_STATE})."
+              exit 1
+            fi
+            set +e
+            REV_JSON="$(timeout "${REMAINING}" gcloud run revisions describe "${NEW_REV}" \
               --project="${GCP_PROJECT_ID}" \
               --region="${CLOUD_RUN_REGION}" \
-              --format=json 2>/dev/null || true)"
-            READY_STATE="$(printf '%s' "${REV_JSON}" | python3 -c '
+              --format=json 2>/dev/null)"
+            DESC_RC=$?
+            set -e
+            NOW_AFTER="$(date +%s)"
+            if [ "${DESC_RC}" -eq 124 ]; then
+              echo "::error::Candidate revision ${NEW_REV} readiness describe timed out at ${READINESS_TIMEOUT_SECS}s deadline."
+              exit 1
+            fi
+            if [ "${NOW_AFTER}" -ge "${DEADLINE}" ]; then
+              echo "::error::Candidate revision ${NEW_REV} readiness check exceeded ${READINESS_TIMEOUT_SECS}s deadline (state ignored after deadline)."
+              exit 1
+            fi
+            if [ "${DESC_RC}" -ne 0 ] || [ -z "${REV_JSON}" ]; then
+              READY_STATE="MISSING"
+            else
+              READY_STATE="$(printf '%s' "${REV_JSON}" | python3 -c '
           import json, sys
           raw = sys.stdin.read().strip()
           if not raw:
@@ -231,6 +253,7 @@ jobs:
                   raise SystemExit(0)
           print("MISSING")
           ')"
+            fi
             echo "Readiness poll (${NEW_REV}): Ready=${READY_STATE}"
             if [ "${READY_STATE}" = "True" ]; then
               break
@@ -239,10 +262,9 @@ jobs:
               echo "::error::Candidate revision ${NEW_REV} reported Ready=False; aborting before smoke test."
               exit 1
             fi
-            NOW="$(date +%s)"
-            REMAINING=$(( DEADLINE - NOW ))
+            REMAINING=$(( DEADLINE - $(date +%s) ))
             if [ "${REMAINING}" -le 0 ]; then
-              echo "::error::Candidate revision ${NEW_REV} did not reach Ready=True within 60s deadline (last state: ${READY_STATE})."
+              echo "::error::Candidate revision ${NEW_REV} did not reach Ready=True within ${READINESS_TIMEOUT_SECS}s deadline (last state: ${READY_STATE})."
               exit 1
             fi
             SLEEP_SECS=$(( REMAINING < 5 ? REMAINING : 5 ))
