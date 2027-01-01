@@ -9,11 +9,60 @@ export const BUILD_SA = `depai-cloud-build@${PROJECT_ID}.iam.gserviceaccount.com
 export const RUNTIME_SA = `depai-cloud-run-runtime@${PROJECT_ID}.iam.gserviceaccount.com`;
 export const WIF_PROVIDER = `projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-actions/providers/github`;
 
+export const BROAD_ADMIN_ROLES = Object.freeze([
+  'roles/owner',
+  'roles/editor',
+  'roles/resourcemanager.projectIamAdmin',
+  'roles/iam.securityAdmin',
+  'roles/iam.roleAdmin',
+  'roles/iam.serviceAccountAdmin',
+  'roles/iam.serviceAccountTokenCreator',
+]);
+
+// Explicit minimal allowlists for static negative checks (deny-by-default for unknown roles).
+const ALLOWED_ROLES_BY_CHECK = Object.freeze({
+  'NEG-04': new Set([
+    'roles/artifactregistry.writer',
+    'roles/cloudbuild.builds.editor',
+    'roles/logging.logWriter',
+    'roles/run.developer',
+    'roles/run.sourceDeveloper',
+    'roles/serviceusage.serviceUsageConsumer',
+    'roles/storage.objectAdmin',
+    'roles/storage.objectViewer',
+  ]),
+  'NEG-06': new Set([
+    'roles/run.builder',
+    'roles/logging.logWriter',
+    'roles/storage.objectViewer',
+    'roles/artifactregistry.writer',
+  ]),
+  'NEG-07': new Set([
+    'roles/logging.logWriter',
+    'roles/datastore.user',
+    'roles/firebaseauth.viewer',
+    'roles/secretmanager.secretAccessor',
+  ]),
+  'NEG-08': new Set([
+    'roles/logging.logWriter',
+    'roles/datastore.user',
+    'roles/firebaseauth.viewer',
+    'roles/secretmanager.secretAccessor',
+  ]),
+  'NEG-09': new Set([
+    'roles/logging.logWriter',
+    'roles/datastore.user',
+    'roles/firebaseauth.viewer',
+    'roles/secretmanager.secretAccessor',
+  ]),
+});
+
 export const STATIC_IAM_LIMITATIONS = Object.freeze([
+  'Caller-supplied completeness flags (projectBindingsComplete, resourceBindingsComplete) are not independently verified.',
   'Does not evaluate IAM bindings granted via Google Groups or Workspace domains.',
   'Does not evaluate inherited permissions from Folder or Organization ancestors.',
   'Does not evaluate IAM Conditions, IAM Deny policies, or Principal Access Boundaries.',
-  'Does not resolve permissions inside custom roles.',
+  'Does not resolve permissions inside custom or unrecognized predefined roles (marked INDETERMINATE).',
   'Static snapshot checks do NOT prove effective IAM or live STS denial.',
 ]);
 
@@ -344,30 +393,25 @@ export function evaluateStaticNegativeChecks(evidence) {
     if (spec.id === 'NEG-04') {
       observed = rolesFor(combinedBindings, DEPLOY_SA);
       forbiddenPredicate = (r) =>
-        [
-          'roles/owner',
-          'roles/editor',
-          'roles/resourcemanager.projectIamAdmin',
-          'roles/iam.securityAdmin',
-        ].includes(r);
+        BROAD_ADMIN_ROLES.includes(r) ||
+        r.startsWith('roles/resourcemanager.') ||
+        r === 'roles/iam.serviceAccountKeyAdmin';
     } else if (spec.id === 'NEG-06') {
       observed = rolesFor(combinedBindings, BUILD_SA);
       forbiddenPredicate = (r) =>
-        [
-          'roles/run.developer',
-          'roles/run.admin',
-          'roles/run.sourceDeveloper',
-          'roles/iam.securityAdmin',
-        ].includes(r);
+        BROAD_ADMIN_ROLES.includes(r) ||
+        ['roles/run.developer', 'roles/run.admin', 'roles/run.sourceDeveloper'].includes(r);
     } else if (spec.id === 'NEG-07') {
       observed = rolesFor(combinedBindings, RUNTIME_SA);
-      forbiddenPredicate = (r) => r.startsWith('roles/run.');
+      forbiddenPredicate = (r) => BROAD_ADMIN_ROLES.includes(r) || r.startsWith('roles/run.');
     } else if (spec.id === 'NEG-08') {
       observed = rolesFor(combinedBindings, RUNTIME_SA);
-      forbiddenPredicate = (r) => r.startsWith('roles/artifactregistry.');
+      forbiddenPredicate = (r) =>
+        BROAD_ADMIN_ROLES.includes(r) || r.startsWith('roles/artifactregistry.');
     } else if (spec.id === 'NEG-09') {
       observed = rolesFor(combinedBindings, RUNTIME_SA);
-      forbiddenPredicate = (r) => r.startsWith('roles/cloudbuild.');
+      forbiddenPredicate = (r) =>
+        BROAD_ADMIN_ROLES.includes(r) || r.startsWith('roles/cloudbuild.');
     }
 
     const forbidden = observed.filter(forbiddenPredicate);
@@ -398,6 +442,22 @@ export function evaluateStaticNegativeChecks(evidence) {
       };
     }
 
+    // R40-12: Deny-by-default for any unrecognized predefined role not in the explicit safe allowlist.
+    const allowlist = ALLOWED_ROLES_BY_CHECK[spec.id];
+    const unrecognizedRoles = observed.filter((r) => !allowlist.has(r));
+    if (unrecognizedRoles.length > 0) {
+      return {
+        id: spec.id,
+        executionPhase: spec.executionPhase,
+        checkType: spec.checkType,
+        expectedResult: spec.expectedResult,
+        status: 'INDETERMINATE',
+        observedRoles: observed,
+        reason: `Unrecognized predefined role(s) not on explicit safe allowlist; cannot establish static DENIED: ${unrecognizedRoles.join(', ')}`,
+        disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
+      };
+    }
+
     return {
       id: spec.id,
       executionPhase: spec.executionPhase,
@@ -405,8 +465,10 @@ export function evaluateStaticNegativeChecks(evidence) {
       expectedResult: spec.expectedResult,
       status: 'PASS',
       observedRoles: observed,
-      evidenceScope: requiresResourceEvidence ? 'project+resource (complete snapshot)' : 'project (complete snapshot)',
-      reason: 'Supplied complete static IAM snapshot contains no forbidden or unevaluable custom role.',
+      evidenceScope: requiresResourceEvidence
+        ? 'project+resource (caller-asserted complete snapshot)'
+        : 'project (caller-asserted complete snapshot)',
+      reason: 'Supplied snapshot contains only explicitly allowlisted roles and no forbidden or unrecognized roles.',
       disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
     };
   });
