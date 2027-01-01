@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PROJECT_ID = 'poetic-abacus-499707-m2';
 export const PROJECT_NUMBER = '94404530590';
-export const FIREBASE_PROJECT_ID = 'upbeat-antonym-t3zd3';
+export const FIREBASE_PROJECT_ID = 'poetic-abacus-499707-m2';
 export const EXPECTED_REPO = 'skywind-thp/depai-ecosystem';
 export const DEPLOY_SA = `github-depai-deploy@${PROJECT_ID}.iam.gserviceaccount.com`;
 export const BUILD_SA = `depai-cloud-build@${PROJECT_ID}.iam.gserviceaccount.com`;
@@ -114,13 +114,13 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
   {
     id: 'NEG-05',
     principal: BUILD_SA,
-    resource: `projects/${FIREBASE_PROJECT_ID}/databases/depai-ecosystem-db`,
+    resource: `projects/${FIREBASE_PROJECT_ID}/databases/(default)`,
     action: 'datastore.entities.get / datastore.entities.create',
     expectedResult: 'DENIED',
-    verificationMethod: 'IAM policy inspection on upbeat-antonym-t3zd3 + impersonated read probe',
+    verificationMethod: 'IAM policy inspection on poetic-abacus-499707-m2 + impersonated read probe',
     checkType: 'live-probe',
     executionPhase: 'P7-10',
-    blockedBy: 'BLOCKED / NOT RUN — requires IAM read access on upbeat-antonym-t3zd3.',
+    blockedBy: 'BLOCKED / NOT RUN — requires IAM read access on poetic-abacus-499707-m2.',
   },
   {
     id: 'NEG-06',
@@ -172,10 +172,10 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: `projects/${FIREBASE_PROJECT_ID}/firebaseAuth`,
     action: 'firebaseauth.users.delete / firebaseauth.users.update',
     expectedResult: 'DENIED',
-    verificationMethod: 'Verify only roles/firebaseauth.viewer (never admin/editor) on upbeat-antonym-t3zd3',
+    verificationMethod: 'Verify only roles/firebaseauth.viewer (never admin/editor) on poetic-abacus-499707-m2',
     checkType: 'live-probe',
     executionPhase: 'P7-10',
-    blockedBy: 'BLOCKED / NOT RUN — requires IAM read access on upbeat-antonym-t3zd3.',
+    blockedBy: 'BLOCKED / NOT RUN — requires IAM read access on poetic-abacus-499707-m2.',
   },
   {
     id: 'NEG-11',
