@@ -303,14 +303,38 @@ test('NT-08: QE-002 and QE-004 cleanup reject missing/wrong-type/invalid values 
       assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: p, env }), 'CLEANUP_FAILED', `qe-002 ${name}`);
     }
 
-    // QE-004 must pass without signalSent, and fail on missing groupAliveAfterCleanup / portsClosed / openPorts.
+    // QE-004 must pass without signalSent, and independently reject every invalid cleanup field.
     const validQe4 = writeJson(dir, 'qe4-valid.json', makeValidReport(env, { cleanup: makeValidQe004Cleanup() }));
     assert.equal(validateEvidenceReport({ suite: 'qe-004', reportPath: validQe4, env }).ok, true);
 
-    const qe4MissingAlive = makeValidReport(env, { cleanup: makeValidQe004Cleanup() });
-    delete qe4MissingAlive.cleanup.groupAliveAfterCleanup;
-    const p4 = writeJson(dir, 'qe4-no-alive.json', qe4MissingAlive);
-    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: p4, env }), 'CLEANUP_FAILED', 'qe-004 missing groupAliveAfterCleanup');
+    const qe4Mutations = [
+      ['missing-cleanup', (d) => delete d.cleanup],
+      ['missing-pgid', (d) => delete d.cleanup.pgid],
+      ['wrongtype-pgid', (d) => { d.cleanup.pgid = '123'; }],
+      ['zero-pgid', (d) => { d.cleanup.pgid = 0; }],
+      ['neg-pgid', (d) => { d.cleanup.pgid = -5; }],
+      ['nonint-pgid', (d) => { d.cleanup.pgid = 12.5; }],
+      ['missing-directChildAlreadyExited', (d) => delete d.cleanup.directChildAlreadyExited],
+      ['wrongtype-directChildAlreadyExited', (d) => { d.cleanup.directChildAlreadyExited = 'false'; }],
+      ['missing-groupAliveAfterCleanup', (d) => delete d.cleanup.groupAliveAfterCleanup],
+      ['wrongtype-groupAliveAfterCleanup', (d) => { d.cleanup.groupAliveAfterCleanup = 'false'; }],
+      ['true-groupAliveAfterCleanup', (d) => { d.cleanup.groupAliveAfterCleanup = true; }],
+      ['missing-escalatedToSigkill', (d) => delete d.cleanup.escalatedToSigkill],
+      ['wrongtype-escalatedToSigkill', (d) => { d.cleanup.escalatedToSigkill = 0; }],
+      ['missing-portsClosed', (d) => delete d.cleanup.portsClosed],
+      ['wrongtype-portsClosed', (d) => { d.cleanup.portsClosed = 'true'; }],
+      ['false-portsClosed', (d) => { d.cleanup.portsClosed = false; }],
+      ['missing-openPorts', (d) => delete d.cleanup.openPorts],
+      ['wrongtype-openPorts', (d) => { d.cleanup.openPorts = {}; }],
+      ['nonempty-openPorts', (d) => { d.cleanup.openPorts = [8280]; }],
+    ];
+
+    for (const [name, mutate] of qe4Mutations) {
+      const doc = makeValidReport(env, { cleanup: makeValidQe004Cleanup() });
+      mutate(doc);
+      const p4 = writeJson(dir, `qe4-${name}.json`, doc);
+      assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: p4, env }), 'CLEANUP_FAILED', `qe-004 ${name}`);
+    }
   });
 });
 
