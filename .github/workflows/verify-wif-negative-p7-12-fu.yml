@@ -1,0 +1,113 @@
+name: Verify WIF Negative STS — NEG-12a (P7-12-FU)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  neg_12a_missing_environment:
+    name: NEG-12a — STS rejection without environment claim
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Intentionally NO `environment:` key so GitHub issues an OIDC JWT without environment=production
+    steps:
+      - name: Fetch OIDC JWT (in memory) and test Google STS token exchange
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+
+          AUDIENCE = "https://iam.googleapis.com/projects/94404530590/locations/global/workloadIdentityPools/github-actions/providers/github"
+          STS_AUDIENCE = "//iam.googleapis.com/projects/94404530590/locations/global/workloadIdentityPools/github-actions/providers/github"
+          STS_URL = "https://sts.googleapis.com/v1/token"
+
+          def redact(text):
+              if not isinstance(text, str):
+                  return ""
+              # Redact anything resembling a JWT or long opaque token
+              text = re.sub(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[REDACTED_JWT]", text)
+              text = re.sub(r"ya29\.[A-Za-z0-9_-]+", "[REDACTED_TOKEN]", text)
+              return text
+
+          req_url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          req_tok = os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          sep = "&" if "?" in req_url else "?"
+          oidc_req = urllib.request.Request(
+              f"{req_url}{sep}audience={urllib.parse.quote(AUDIENCE, safe='')}",
+              headers={"Authorization": f"Bearer {req_tok}"},
+          )
+          with urllib.request.urlopen(oidc_req, timeout=15) as resp:
+              jwt = json.loads(resp.read().decode("utf-8"))["value"]
+
+          payload_b64 = jwt.split(".")[1]
+          payload_b64 += "=" * (-len(payload_b64) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
+
+          safe_claims = {
+              "iss": claims.get("iss"),
+              "repository": claims.get("repository"),
+              "environment": claims.get("environment"),
+              "ref": claims.get("ref"),
+          }
+          print("Observed non-sensitive OIDC claims:", json.dumps(safe_claims))
+
+          if safe_claims["iss"] != "https://token.actions.githubusercontent.com":
+              print("VERDICT: INVALID / NOT RUN — unexpected OIDC issuer", file=sys.stderr)
+              sys.exit(2)
+          if safe_claims["repository"] != "skywind-thp/depai-ecosystem":
+              print("VERDICT: INVALID / NOT RUN — unexpected repository claim", file=sys.stderr)
+              sys.exit(2)
+          if safe_claims["environment"] is not None:
+              print("VERDICT: INVALID / NOT RUN — environment claim unexpectedly present", file=sys.stderr)
+              sys.exit(2)
+
+          body = json.dumps({
+              "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
+              "audience": STS_AUDIENCE,
+              "scope": "https://www.googleapis.com/auth/cloud-platform",
+              "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
+              "subjectTokenType": "urn:ietf:params:oauth:token-type:jwt",
+              "subjectToken": jwt,
+          }).encode("utf-8")
+
+          sts_req = urllib.request.Request(
+              STS_URL,
+              data=body,
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+
+          try:
+              with urllib.request.urlopen(sts_req, timeout=15) as resp:
+                  status = resp.status
+                  # F-03: Discard response body immediately without reading into logs/files
+                  _ = resp.read()
+                  del _
+                  print(f"STS HTTP status: {status}")
+                  print("VERDICT: FAIL — UNEXPECTED TOKEN ISSUED (response body discarded)")
+                  sys.exit(1)
+          except urllib.error.HTTPError as err:
+              status = err.code
+              raw = err.read().decode("utf-8", errors="replace")
+              try:
+                  parsed = json.loads(raw)
+              except Exception:
+                  parsed = {}
+              err_code = redact(str(parsed.get("error", "")))
+              err_desc = redact(str(parsed.get("error_description", "")))
+              print(f"STS HTTP status: {status}")
+              print(f"STS error: {err_code}")
+              print(f"STS error_description: {err_desc}")
+
+              desc_lower = err_desc.lower()
+              if status == 400 and err_code == "invalid_grant" and "attribute condition" in desc_lower:
+                  print("VERDICT: PASS — STS explicitly rejected token via WIF attribute condition")
+                  sys.exit(0)
+              if status == 400 and err_code == "invalid_grant" and any(k in desc_lower for k in ("signature", "issuer", "audience", "expired")):
+                  print("VERDICT: INVALID / NOT ASSESSED — token failed before attribute condition", file=sys.stderr)
+                  sys.exit(2)
+              print("VERDICT: INDETERMINATE — rejection did not explicitly cite attribute condition", file=sys.stderr)
+              sys.exit(1)
+          PY
