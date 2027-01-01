@@ -123,7 +123,7 @@ jobs:
         run: node scripts/validate-qe-evidence.mjs --suite qe-002 --report docs/qe/evidence/qe-002-api-integration-report.json
 
       - name: Upload QE-002 evidence artifact
-        if: always()
+        if: always() && steps.verify_sha.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: qe-002-evidence
