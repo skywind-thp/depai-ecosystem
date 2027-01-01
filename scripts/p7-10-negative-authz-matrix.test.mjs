@@ -190,6 +190,49 @@ test('R40-05/R40-09: buildSeparatedVerificationReport separates sections and lis
   assert.equal(parsed.liveAuthorizationProbes.status, 'BLOCKED');
 });
 
+test('R40-12: broad predefined roles (editor/owner/iamAdmin) FAIL and unknown predefined roles yield INDETERMINATE', () => {
+  for (const broadRole of ['roles/editor', 'roles/owner', 'roles/iam.securityAdmin']) {
+    const ev = {
+      wifAttributeCondition: CLEAN_EVIDENCE.wifAttributeCondition,
+      projectBindingsComplete: true,
+      resourceBindingsComplete: true,
+      projectBindings: [
+        { member: `serviceAccount:${DEPLOY_SA}`, role: broadRole },
+        { member: `serviceAccount:${BUILD_SA}`, role: broadRole },
+        { member: `serviceAccount:${RUNTIME_SA}`, role: broadRole },
+      ],
+      resourceBindings: [],
+    };
+    const byId = Object.fromEntries(evaluateStaticNegativeChecks(ev).map((r) => [r.id, r]));
+    for (const id of ['NEG-04', 'NEG-06', 'NEG-07', 'NEG-08', 'NEG-09']) {
+      assert.equal(byId[id].status, 'FAIL', `Expected ${id} to FAIL on ${broadRole}`);
+    }
+  }
+
+  // Unrecognized predefined role must yield INDETERMINATE, never PASS
+  const unknownRoleEv = {
+    wifAttributeCondition: CLEAN_EVIDENCE.wifAttributeCondition,
+    projectBindingsComplete: true,
+    resourceBindingsComplete: true,
+    projectBindings: [
+      { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/compute.admin' },
+      { member: `serviceAccount:${BUILD_SA}`, role: 'roles/compute.admin' },
+      { member: `serviceAccount:${RUNTIME_SA}`, role: 'roles/compute.admin' },
+    ],
+    resourceBindings: [],
+  };
+  const unknownById = Object.fromEntries(
+    evaluateStaticNegativeChecks(unknownRoleEv).map((r) => [r.id, r]),
+  );
+  for (const id of ['NEG-04', 'NEG-06', 'NEG-07', 'NEG-08', 'NEG-09']) {
+    assert.equal(
+      unknownById[id].status,
+      'INDETERMINATE',
+      `Expected ${id} INDETERMINATE for unrecognized predefined role`,
+    );
+  }
+});
+
 test('C-03: checkC01WorkflowConsistency accurately verifies PR #39 Build SA and Runtime SA flags', () => {
   const pr39Snippet = `--build-service-account="${BUILD_SA}" --service-account="${RUNTIME_SA}"`;
   assert.equal(checkC01WorkflowConsistency(pr39Snippet).consistentWithPr39C01, true);
