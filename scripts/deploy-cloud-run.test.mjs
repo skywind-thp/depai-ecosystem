@@ -229,3 +229,20 @@ exit 2
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('P7-10 C-01: deploy-cloud-run.yml uses distinct Build SA and Runtime SA flags', () => {
+  const buildMatch = workflow.match(/--build-service-account="([^"]+)"/);
+  const runtimeMatch = workflow.match(/--service-account="([^"]+)"/);
+  assert.ok(buildMatch, 'Missing --build-service-account flag');
+  assert.ok(runtimeMatch, 'Missing --service-account flag');
+
+  const buildSa = buildMatch[1];
+  const runtimeSa = runtimeMatch[1];
+  const deploySa = 'github-depai-deploy@poetic-abacus-499707-m2.iam.gserviceaccount.com';
+
+  assert.equal(buildSa, 'depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com');
+  assert.equal(runtimeSa, 'depai-cloud-run-runtime@poetic-abacus-499707-m2.iam.gserviceaccount.com');
+  assert.notEqual(buildSa, runtimeSa);
+  assert.notEqual(buildSa, deploySa);
+  assert.notEqual(runtimeSa, deploySa);
+});
