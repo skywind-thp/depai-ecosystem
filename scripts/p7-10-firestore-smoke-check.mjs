@@ -165,7 +165,6 @@ export async function runFirestoreTransactionProbe({
   runId,
   target,
   allowLiveWrite = false,
-  ownershipToken = randomUUID(),
   now = () => new Date(),
   ttlMs = 3600_000,
   onCleanupWarning = (msg) => console.warn(msg),
@@ -173,6 +172,8 @@ export async function runFirestoreTransactionProbe({
   const fixture = buildSmokeFixturePath(runId);
   assertNotBusinessCollection(fixture.collection);
   validateFirestoreTarget(target);
+  // R40-11: Ownership token is always generated internally and never caller-controllable.
+  const ownershipToken = randomUUID();
 
   if (allowLiveWrite !== true) {
     return {
