@@ -21,6 +21,8 @@ const SCRIPT_PATH = path.resolve(
 
 const CLEAN_EVIDENCE = {
   wifAttributeCondition: "assertion.repository=='skywind-thp/depai-ecosystem'",
+  projectBindingsComplete: true,
+  resourceBindingsComplete: true,
   projectBindings: [
     { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/artifactregistry.writer' },
     { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/cloudbuild.builds.editor' },
@@ -51,18 +53,34 @@ test('C-03: NEG-01 through NEG-12 are completely defined with required metadata'
   }
 });
 
-test('R40-03: missing resourceBindings yields INDETERMINATE (never PASS) and custom roles yield INDETERMINATE', () => {
-  const withoutResource = {
+test('R40-03/R40-09: incomplete IAM snapshots or custom roles yield INDETERMINATE (never PASS)', () => {
+  // Missing projectBindingsComplete flag (even with non-empty array)
+  const unconfirmedProject = {
     wifAttributeCondition: CLEAN_EVIDENCE.wifAttributeCondition,
     projectBindings: CLEAN_EVIDENCE.projectBindings,
+    resourceBindings: [],
+    resourceBindingsComplete: true,
   };
-  const res1 = Object.fromEntries(evaluateStaticNegativeChecks(withoutResource).map((r) => [r.id, r]));
-  assert.equal(res1['NEG-04'].status, 'PASS');
-  assert.equal(res1['NEG-11'].status, 'PASS');
-  for (const id of ['NEG-06', 'NEG-07', 'NEG-08', 'NEG-09']) {
-    assert.equal(res1[id].status, 'INDETERMINATE', `Expected ${id} INDETERMINATE without resourceBindings`);
+  const r0 = Object.fromEntries(evaluateStaticNegativeChecks(unconfirmedProject).map((r) => [r.id, r]));
+  for (const id of ['NEG-04', 'NEG-06', 'NEG-07', 'NEG-08', 'NEG-09']) {
+    assert.equal(r0[id].status, 'INDETERMINATE', `Expected ${id} INDETERMINATE without projectBindingsComplete`);
   }
 
+  // Empty resourceBindings array WITHOUT resourceBindingsComplete: true
+  const unconfirmedResource = {
+    wifAttributeCondition: CLEAN_EVIDENCE.wifAttributeCondition,
+    projectBindings: CLEAN_EVIDENCE.projectBindings,
+    projectBindingsComplete: true,
+    resourceBindings: [],
+  };
+  const r1 = Object.fromEntries(evaluateStaticNegativeChecks(unconfirmedResource).map((r) => [r.id, r]));
+  assert.equal(r1['NEG-04'].status, 'PASS');
+  assert.equal(r1['NEG-11'].status, 'PASS');
+  for (const id of ['NEG-06', 'NEG-07', 'NEG-08', 'NEG-09']) {
+    assert.equal(r1[id].status, 'INDETERMINATE', `Expected ${id} INDETERMINATE without resourceBindingsComplete`);
+  }
+
+  // Custom role
   const withCustomRole = {
     ...CLEAN_EVIDENCE,
     projectBindings: [
@@ -73,14 +91,18 @@ test('R40-03: missing resourceBindings yields INDETERMINATE (never PASS) and cus
       },
     ],
   };
-  const res2 = Object.fromEntries(evaluateStaticNegativeChecks(withCustomRole).map((r) => [r.id, r]));
+  const r2 = Object.fromEntries(evaluateStaticNegativeChecks(withCustomRole).map((r) => [r.id, r]));
   for (const id of ['NEG-07', 'NEG-08', 'NEG-09']) {
-    assert.equal(res2[id].status, 'INDETERMINATE', `Expected ${id} INDETERMINATE for custom role`);
+    assert.equal(r2[id].status, 'INDETERMINATE', `Expected ${id} INDETERMINATE for custom role`);
   }
 });
 
-test('R40-04: validateWifRepositoryCondition rejects permissive OR branches, negation, and missing conditions', () => {
-  assert.equal(validateWifRepositoryCondition("assertion.repository=='skywind-thp/depai-ecosystem'").status, 'PASS');
+test('R40-04/R40-10: validateWifRepositoryCondition rejects OR/negation/missing and discloses non-CEL-parser scope', () => {
+  const pass1 = validateWifRepositoryCondition("assertion.repository=='skywind-thp/depai-ecosystem'");
+  assert.equal(pass1.status, 'PASS');
+  assert.match(pass1.validatorScope, /not a full CEL parser/i);
+  assert.match(pass1.disclaimer, /NOT a full CEL parser/i);
+
   assert.equal(
     validateWifRepositoryCondition(
       'assertion.repository == "skywind-thp/depai-ecosystem" && assertion.environment == \'production\'',
@@ -88,7 +110,7 @@ test('R40-04: validateWifRepositoryCondition rejects permissive OR branches, neg
     'PASS',
   );
 
-  // Permissive OR branch
+  // Permissive OR branches
   assert.equal(
     validateWifRepositoryCondition(
       "assertion.repository=='skywind-thp/depai-ecosystem' || assertion.repository=='evil/repo'",
@@ -120,7 +142,7 @@ test('R40-04: validateWifRepositoryCondition rejects permissive OR branches, neg
   );
 });
 
-test('C-03: clean P7-10 evidence passes static checks and detects forbidden role regressions', () => {
+test('C-03: complete clean evidence passes static checks and detects forbidden role regressions', () => {
   const cleanById = Object.fromEntries(evaluateStaticNegativeChecks(CLEAN_EVIDENCE).map((r) => [r.id, r]));
   for (const id of ['NEG-04', 'NEG-06', 'NEG-07', 'NEG-08', 'NEG-09', 'NEG-11']) {
     assert.equal(cleanById[id].status, 'PASS', `Expected ${id} to PASS`);
@@ -131,6 +153,8 @@ test('C-03: clean P7-10 evidence passes static checks and detects forbidden role
 
   const badEvidence = {
     wifAttributeCondition: "assertion.repository_owner=='skywind-thp'",
+    projectBindingsComplete: true,
+    resourceBindingsComplete: true,
     projectBindings: [
       { member: `serviceAccount:${DEPLOY_SA}`, role: 'roles/resourcemanager.projectIamAdmin' },
       { member: `serviceAccount:${BUILD_SA}`, role: 'roles/run.admin' },
@@ -148,12 +172,13 @@ test('C-03: clean P7-10 evidence passes static checks and detects forbidden role
   }
 });
 
-test('R40-05: buildSeparatedVerificationReport strictly separates unit tests, static evaluation, and live probes', () => {
+test('R40-05/R40-09: buildSeparatedVerificationReport separates sections and lists IAM limitations', () => {
   const report = buildSeparatedVerificationReport(CLEAN_EVIDENCE);
   assert.equal(report.unitTestExecution.status, 'NOT RUN');
   assert.equal(report.staticEvidenceEvaluation.counts.PASS, 6);
   assert.equal(report.staticEvidenceEvaluation.counts.FAIL, 0);
   assert.match(report.staticEvidenceEvaluation.disclaimer, /do NOT prove effective IAM/i);
+  assert.ok(report.staticEvidenceEvaluation.limitations.length >= 4);
   assert.equal(report.liveAuthorizationProbes.status, 'BLOCKED');
   assert.equal(report.liveAuthorizationProbes.results.length, 6);
 
