@@ -237,7 +237,12 @@ export const AdminGatePage: React.FC = () => {
             {adminStatus === 'checking' && <p role="status" className="text-xs text-slate-400">Đang kiểm tra quyền quản trị...</p>}
             {adminStatus === 'denied' && <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-400/25 text-xs text-rose-200">Tài khoản chưa được cấp quyền quản trị (Firebase custom claim admin=true).</div>}
             {adminStatus === 'error' && <div role="alert" className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-200">Không thể xác minh quyền quản trị. Vui lòng thử lại.</div>}
-            {adminStatus === 'allowed' && <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">Đã xác minh quyền quản trị phía máy chủ.</div>}
+            {adminStatus === 'allowed' && (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-200">Đã xác minh quyền quản trị phía máy chủ.</div>
+                <a href="#/builder" className="button-primary w-full">Mở Visual Page Builder</a>
+              </div>
+            )}
             <button
               onClick={logout}
               className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-sm font-medium transition cursor-pointer"

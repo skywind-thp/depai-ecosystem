@@ -16,7 +16,10 @@ const INITIAL_HEX = Array.from({ length: 32 }, (_, i) =>
   ((i * 37 + 0xa3) & 0xff).toString(16).padStart(2, '0').toUpperCase()
 );
 
-export const TechPage: React.FC = () => {
+export type TechSection = 'header' | 'architecture' | 'simulator' | 'math' | 'comparison' | 'code';
+
+export const TechPage: React.FC<{ section?: TechSection }> = ({ section }) => {
+  const visible = (name: TechSection) => !section || section === name;
   const [selectedLayer, setSelectedLayer] = useState(TECH_LAYERS[0].id);
   const [activeStage, setActiveStage] = useState<number>(-1);
   const [running, setRunning] = useState(false);
@@ -73,9 +76,10 @@ export const TechPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-      <DataNotice />
-      {/* Header */}
+    <div className={section ? "max-w-7xl mx-auto px-4 sm:px-6 py-4" : "max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10"}>
+      {visible('header') && <DataNotice />}
+      {visible('header') && (
+
       <section className="space-y-5">
         <div className="inline-block px-3.5 py-1.5 rounded-full bg-purple-500/15 border border-purple-400/35 font-mono text-[11px] text-purple-300">
           KIẾN TRÚC THAM CHIẾU · BẢN THẢO KỸ THUẬT · CHƯA KIỂM ĐỊNH
@@ -101,7 +105,10 @@ export const TechPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 4-Layer Architecture Selector */}
+      )}
+
+      {visible('architecture') && (
+
       <section className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-5 space-y-2.5">
           {TECH_LAYERS.map((layer) => (
@@ -148,7 +155,10 @@ export const TechPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Real-Time Purge-by-Default Simulator */}
+      )}
+
+      {visible('simulator') && (
+
       <section className="cyber-card rounded-3xl p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -254,7 +264,10 @@ export const TechPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Mathematical Models */}
+      )}
+
+      {visible('math') && (
+
       <section className="grid md:grid-cols-2 gap-6">
         <div className="cyber-card rounded-2xl p-6 space-y-3">
           <div className="font-mono text-xs text-cyan-400">MÔ HÌNH TOÁN HỌC 01</div>
@@ -283,7 +296,10 @@ export const TechPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Comparison Table */}
+      )}
+
+      {visible('comparison') && (
+
       <section className="cyber-card rounded-2xl overflow-hidden">
         <div className="p-5 border-b border-white/10 flex items-center gap-2">
           <ShieldAlert className="w-5 h-5 text-cyan-400" />
@@ -318,7 +334,10 @@ export const TechPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Code Explorer */}
+      )}
+
+      {visible('code') && (
+
       <section className="cyber-card rounded-2xl overflow-hidden">
         <div className="p-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
@@ -348,6 +367,8 @@ export const TechPage: React.FC = () => {
           <code>{CODE_SNIPPETS[codeTab].code}</code>
         </pre>
       </section>
+      )}
+
     </div>
   );
 };

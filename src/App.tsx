@@ -5,15 +5,20 @@ import { Navbar } from './components/Navbar';
 import { ModalType, SuperAppDock } from './components/SuperAppDock';
 import { Lang, RoutePath } from './data/siteData';
 import { AboutPage } from './pages/AboutPage';
+import { BuilderPage } from './pages/BuilderPage';
+import { PublishedPage } from './pages/PublishedPage';
 import { AcademyPage } from './pages/AcademyPage';
 import { AdminGatePage, PartnerGatePage } from './pages/AuthGatePages';
 import { CorporatePage } from './pages/CorporatePage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { RobotOSPage } from './pages/RobotOSPage';
 import { TechPage } from './pages/TechPage';
+import { getCoreTemplate, getCoreRoutePuckData } from './features/core-ui';
+import type { CoreContentRoute } from './features/core-ui/route-slot';
+import { PuckPageRenderer } from './features/page-builder/puck/renderer';
 
 const ROUTES: readonly RoutePath[] = [
-  '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin',
+  '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin', '/builder', '/page',
 ];
 
 function parseRoute(): RoutePath {
@@ -56,19 +61,24 @@ class RouteErrorBoundary extends Component<
 }
 
 function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: Lang) {
+  if (getCoreTemplate(route)) {
+    return <PuckPageRenderer data={getCoreRoutePuckData(route as CoreContentRoute)} navigate={navigate} lang={lang} />;
+  }
+
   switch (route) {
+    case '/partner': return <PartnerGatePage />;
+    case '/admin': return <AdminGatePage />;
+    case '/builder': return <BuilderPage />;
+    case '/page': return <PublishedPage />;
     case '/tech': return <TechPage />;
     case '/roadmap': return <RoadmapPage navigate={navigate} />;
     case '/about': return <AboutPage navigate={navigate} />;
     case '/os': return <RobotOSPage navigate={navigate} />;
     case '/academy': return <AcademyPage />;
-    case '/partner': return <PartnerGatePage />;
-    case '/admin': return <AdminGatePage />;
     case '/corporate':
     default: return <CorporatePage navigate={navigate} lang={lang} />;
   }
 }
-
 export default function App() {
   const [route, setRoute] = useState<RoutePath>(parseRoute);
   const [lang, setLang] = useState<Lang>('VI');

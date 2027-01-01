@@ -10,11 +10,14 @@
     "start": "node server.js",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test && npm run build",
-    "test": "node --test scripts/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs test/*.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
-    "firebase-admin": "^14.7.0"
+    "firebase-admin": "^14.7.0",
+    "@puckeditor/core": "^0.24.3",
+    "grapesjs": "^0.23.9",
+    "sanitize-html": "^2.17.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
