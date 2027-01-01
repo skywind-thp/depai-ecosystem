@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 export const PROJECT_ID = 'poetic-abacus-499707-m2';
 export const PROJECT_NUMBER = '94404530590';
 export const FIREBASE_PROJECT_ID = 'upbeat-antonym-t3zd3';
+export const EXPECTED_REPO = 'skywind-thp/depai-ecosystem';
 export const DEPLOY_SA = `github-depai-deploy@${PROJECT_ID}.iam.gserviceaccount.com`;
 export const BUILD_SA = `depai-cloud-build@${PROJECT_ID}.iam.gserviceaccount.com`;
 export const RUNTIME_SA = `depai-cloud-run-runtime@${PROJECT_ID}.iam.gserviceaccount.com`;
@@ -70,7 +71,7 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: `projects/${PROJECT_ID}/locations/asia-southeast1/services/depai`,
     action: 'run.services.update / run.services.setIamPolicy',
     expectedResult: 'DENIED',
-    verificationMethod: 'Static project IAM policy check (Build SA holds only roles/run.builder)',
+    verificationMethod: 'Static project + resource IAM policy check (Build SA holds only roles/run.builder)',
     checkType: 'static-policy',
     executionPhase: 'P7-10',
     blockedBy: null,
@@ -81,7 +82,7 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: `projects/${PROJECT_ID}/locations/asia-southeast1/services/depai`,
     action: 'run.services.update / run.services.delete',
     expectedResult: 'DENIED',
-    verificationMethod: 'Static project IAM policy check (no roles/run.*)',
+    verificationMethod: 'Static project + resource IAM policy check (no roles/run.*)',
     checkType: 'static-policy',
     executionPhase: 'P7-10',
     blockedBy: null,
@@ -92,7 +93,7 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: `projects/${PROJECT_ID}/locations/asia-southeast1/repositories/<repo>`,
     action: 'artifactregistry.repositories.uploadArtifacts',
     expectedResult: 'DENIED',
-    verificationMethod: 'Static project IAM policy check (no roles/artifactregistry.*)',
+    verificationMethod: 'Static project + resource IAM policy check (no roles/artifactregistry.*)',
     checkType: 'static-policy',
     executionPhase: 'P7-10',
     blockedBy: null,
@@ -103,7 +104,7 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: `projects/${PROJECT_ID}/locations/asia-southeast1/builds`,
     action: 'cloudbuild.builds.create',
     expectedResult: 'DENIED',
-    verificationMethod: 'Static project IAM policy check (no roles/cloudbuild.*)',
+    verificationMethod: 'Static project + resource IAM policy check (no roles/cloudbuild.*)',
     checkType: 'static-policy',
     executionPhase: 'P7-10',
     blockedBy: null,
@@ -125,7 +126,7 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
     resource: WIF_PROVIDER,
     action: 'sts.googleapis.com token exchange',
     expectedResult: 'DENIED',
-    verificationMethod: 'Static WIF attributeCondition inspection (assertion.repository lock)',
+    verificationMethod: 'Static full-expression WIF attributeCondition validation (assertion.repository lock, no permissive OR)',
     checkType: 'static-policy',
     executionPhase: 'P7-10',
     blockedBy: null,
@@ -143,18 +144,106 @@ export const NEGATIVE_AUTHZ_TESTS = Object.freeze([
   },
 ]);
 
+function isCustomRole(role) {
+  return typeof role === 'string' && !role.startsWith('roles/');
+}
+
 function rolesFor(bindings, saEmail) {
   const member = `serviceAccount:${saEmail}`;
-  return bindings.filter((b) => b.member === member).map((b) => b.role);
+  return bindings.filter((b) => b?.member === member).map((b) => b.role);
 }
 
 /**
- * Evaluates static policy checks against captured read-only IAM/WIF evidence.
- * Performs ZERO GCP or network calls.
+ * R40-04: Strict static validator for WIF CEL attributeCondition.
+ * - Rejects missing/empty conditions as NOT RUN.
+ * - Fails if any permissive OR branch (`||` or `\bor\b`) exists anywhere in the expression.
+ * - Splits top-level `&&` clauses and requires an exact equality check locking
+ *   `assertion.repository == '<expectedRepo>'`.
+ * - Rejects unexpected negation (`!=`, `!(`) or ambiguous syntax as FAIL / INDETERMINATE.
+ * - Does NOT claim to prove live STS token exchange denial.
+ */
+export function validateWifRepositoryCondition(condition, expectedRepo = EXPECTED_REPO) {
+  if (condition === undefined || condition === null) {
+    return {
+      status: 'NOT RUN',
+      reason: 'No WIF attributeCondition evidence supplied.',
+    };
+  }
+  if (typeof condition !== 'string' || condition.trim().length === 0) {
+    return {
+      status: 'NOT RUN',
+      reason: 'WIF attributeCondition is empty.',
+    };
+  }
+
+  const trimmed = condition.trim();
+
+  // Permissive OR branches could allow alternative repositories to pass.
+  if (trimmed.includes('||') || /\bor\b/i.test(trimmed)) {
+    return {
+      status: 'FAIL',
+      reason: `WIF attributeCondition contains a permissive OR branch: "${trimmed}"`,
+    };
+  }
+
+  // Disallow parentheses or negation around conjunctions if ambiguous.
+  if (trimmed.includes('!=') || /!\s*\(/.test(trimmed)) {
+    return {
+      status: 'FAIL',
+      reason: `WIF attributeCondition contains negation that cannot guarantee repo lock: "${trimmed}"`,
+    };
+  }
+
+  // Split conjunctions and validate each clause structure.
+  const clauses = trimmed.split('&&').map((c) => c.trim());
+  if (clauses.some((c) => c.length === 0)) {
+    return {
+      status: 'INDETERMINATE',
+      reason: `WIF attributeCondition has malformed conjunction: "${trimmed}"`,
+    };
+  }
+
+  const escapedRepo = expectedRepo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const exactRepoClause = new RegExp(`^assertion\\.repository\\s*==\\s*(['"])${escapedRepo}\\1$`);
+  const simpleEqClause = /^assertion\.[a-z_]+\s*==\s*(['"])[^'"]+\1$/;
+
+  const matchedExactRepo = clauses.some((c) => exactRepoClause.test(c));
+  if (!matchedExactRepo) {
+    const mentionsRepo = clauses.some((c) => /assertion\.repository\b/.test(c));
+    return {
+      status: mentionsRepo ? 'FAIL' : 'FAIL',
+      reason: `WIF attributeCondition does not contain an exact equality lock assertion.repository=='${expectedRepo}': "${trimmed}"`,
+    };
+  }
+
+  const hasUnknownClause = clauses.some((c) => !simpleEqClause.test(c));
+  if (hasUnknownClause) {
+    return {
+      status: 'INDETERMINATE',
+      reason: `WIF attributeCondition contains complex/unrecognized clause(s) alongside repo lock: "${trimmed}"`,
+    };
+  }
+
+  return {
+    status: 'PASS',
+    reason: `All conjunction clauses strictly lock repository to ${expectedRepo} (no permissive OR branches).`,
+  };
+}
+
+/**
+ * R40-03: Evaluates static IAM/WIF checks distinguishing project-level bindings,
+ * resource-level bindings, and custom roles.
+ * Never returns PASS when required resource-level evidence is absent.
+ * Static evaluation does NOT prove effective IAM denial.
  */
 export function evaluateStaticNegativeChecks(evidence) {
-  const bindings = Array.isArray(evidence?.projectBindings) ? evidence.projectBindings : null;
-  const wifCondition = evidence?.wifAttributeCondition ?? null;
+  const projectBindings = Array.isArray(evidence?.projectBindings)
+    ? evidence.projectBindings
+    : null;
+  const resourceBindings = Array.isArray(evidence?.resourceBindings)
+    ? evidence.resourceBindings
+    : null;
+  const wifCondition = evidence?.wifAttributeCondition;
 
   return NEGATIVE_AUTHZ_TESTS.map((spec) => {
     if (spec.checkType !== 'static-policy') {
@@ -169,66 +258,152 @@ export function evaluateStaticNegativeChecks(evidence) {
     }
 
     if (spec.id === 'NEG-11') {
-      if (!wifCondition) {
-        return { id: spec.id, executionPhase: spec.executionPhase, checkType: spec.checkType, expectedResult: spec.expectedResult, status: 'NOT RUN', reason: 'No WIF attributeCondition evidence supplied.' };
-      }
-      const locked = wifCondition.includes("assertion.repository=='skywind-thp/depai-ecosystem'");
+      const wif = validateWifRepositoryCondition(wifCondition);
       return {
         id: spec.id,
         executionPhase: spec.executionPhase,
         checkType: spec.checkType,
         expectedResult: spec.expectedResult,
-        status: locked ? 'PASS' : 'FAIL',
-        reason: locked
-          ? 'WIF attributeCondition locks repository to skywind-thp/depai-ecosystem.'
-          : `WIF attributeCondition does not lock repository: ${wifCondition}`,
+        status: wif.status,
+        reason: wif.reason,
+        disclaimer: 'Static expression validation only; does not prove live STS denial.',
       };
     }
 
-    if (!bindings) {
-      return { id: spec.id, executionPhase: spec.executionPhase, checkType: spec.checkType, expectedResult: spec.expectedResult, status: 'NOT RUN', reason: 'No project IAM bindings evidence supplied.' };
+    if (!projectBindings) {
+      return {
+        id: spec.id,
+        executionPhase: spec.executionPhase,
+        checkType: spec.checkType,
+        expectedResult: spec.expectedResult,
+        status: 'NOT RUN',
+        reason: 'Missing projectBindings evidence.',
+      };
     }
 
-    const deployRoles = rolesFor(bindings, DEPLOY_SA);
-    const buildRoles = rolesFor(bindings, BUILD_SA);
-    const runtimeRoles = rolesFor(bindings, RUNTIME_SA);
+    const requiresResourceEvidence = ['NEG-06', 'NEG-07', 'NEG-08', 'NEG-09'].includes(spec.id);
+    if (requiresResourceEvidence && !resourceBindings) {
+      return {
+        id: spec.id,
+        executionPhase: spec.executionPhase,
+        checkType: spec.checkType,
+        expectedResult: spec.expectedResult,
+        status: 'INDETERMINATE',
+        reason: 'Required resourceBindings evidence is absent; cannot conclude static DENIED from project-level bindings alone.',
+      };
+    }
 
-    let forbidden = [];
+    const combinedBindings = requiresResourceEvidence
+      ? [...projectBindings, ...resourceBindings]
+      : projectBindings;
+
     let observed = [];
+    let forbiddenPredicate = () => false;
+
     if (spec.id === 'NEG-04') {
-      observed = deployRoles;
-      forbidden = deployRoles.filter((r) =>
-        ['roles/owner', 'roles/editor', 'roles/resourcemanager.projectIamAdmin', 'roles/iam.securityAdmin'].includes(r),
-      );
+      observed = rolesFor(combinedBindings, DEPLOY_SA);
+      forbiddenPredicate = (r) =>
+        [
+          'roles/owner',
+          'roles/editor',
+          'roles/resourcemanager.projectIamAdmin',
+          'roles/iam.securityAdmin',
+        ].includes(r);
     } else if (spec.id === 'NEG-06') {
-      observed = buildRoles;
-      forbidden = buildRoles.filter((r) =>
-        ['roles/run.developer', 'roles/run.admin', 'roles/run.sourceDeveloper', 'roles/iam.securityAdmin'].includes(r),
-      );
+      observed = rolesFor(combinedBindings, BUILD_SA);
+      forbiddenPredicate = (r) =>
+        [
+          'roles/run.developer',
+          'roles/run.admin',
+          'roles/run.sourceDeveloper',
+          'roles/iam.securityAdmin',
+        ].includes(r);
     } else if (spec.id === 'NEG-07') {
-      observed = runtimeRoles;
-      forbidden = runtimeRoles.filter((r) => r.startsWith('roles/run.'));
+      observed = rolesFor(combinedBindings, RUNTIME_SA);
+      forbiddenPredicate = (r) => r.startsWith('roles/run.');
     } else if (spec.id === 'NEG-08') {
-      observed = runtimeRoles;
-      forbidden = runtimeRoles.filter((r) => r.startsWith('roles/artifactregistry.'));
+      observed = rolesFor(combinedBindings, RUNTIME_SA);
+      forbiddenPredicate = (r) => r.startsWith('roles/artifactregistry.');
     } else if (spec.id === 'NEG-09') {
-      observed = runtimeRoles;
-      forbidden = runtimeRoles.filter((r) => r.startsWith('roles/cloudbuild.'));
+      observed = rolesFor(combinedBindings, RUNTIME_SA);
+      forbiddenPredicate = (r) => r.startsWith('roles/cloudbuild.');
     }
 
-    const passed = forbidden.length === 0;
+    const forbidden = observed.filter(forbiddenPredicate);
+    if (forbidden.length > 0) {
+      return {
+        id: spec.id,
+        executionPhase: spec.executionPhase,
+        checkType: spec.checkType,
+        expectedResult: spec.expectedResult,
+        status: 'FAIL',
+        observedRoles: observed,
+        reason: `Forbidden role(s) present: ${forbidden.join(', ')}`,
+        disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
+      };
+    }
+
+    const customRoles = observed.filter(isCustomRole);
+    if (customRoles.length > 0) {
+      return {
+        id: spec.id,
+        executionPhase: spec.executionPhase,
+        checkType: spec.checkType,
+        expectedResult: spec.expectedResult,
+        status: 'INDETERMINATE',
+        observedRoles: observed,
+        reason: `Custom role(s) cannot be conclusively evaluated from role name alone: ${customRoles.join(', ')}`,
+        disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
+      };
+    }
+
     return {
       id: spec.id,
       executionPhase: spec.executionPhase,
       checkType: spec.checkType,
       expectedResult: spec.expectedResult,
-      status: passed ? 'PASS' : 'FAIL',
+      status: 'PASS',
       observedRoles: observed,
-      reason: passed
-        ? 'Static IAM policy contains no forbidden role granting this action.'
-        : `Forbidden role(s) present: ${forbidden.join(', ')}`,
+      evidenceScope: requiresResourceEvidence ? 'project+resource' : 'project',
+      reason: 'Supplied static IAM evidence contains no forbidden or unevaluable custom role.',
+      disclaimer: 'Static policy evaluation only; does not prove effective IAM denial.',
     };
   });
+}
+
+/**
+ * R40-05: Separates unit test execution, static IAM/WIF evaluation, and live probes.
+ */
+export function buildSeparatedVerificationReport(evidence = null) {
+  const evaluations = evaluateStaticNegativeChecks(evidence);
+  const staticResults = evaluations.filter((r) => r.checkType === 'static-policy');
+  const liveResults = evaluations.filter((r) => r.checkType === 'live-probe');
+
+  return {
+    task: 'P7-10 C-03',
+    mode: 'repository-only',
+    gcpMutationPerformed: false,
+    totalTests: NEGATIVE_AUTHZ_TESTS.length,
+    unitTestExecution: {
+      status: 'NOT RUN',
+      note: 'Populated separately by node:test; mocked success does not imply IAM/WIF compliance.',
+    },
+    staticEvidenceEvaluation: {
+      disclaimer: 'Static checks inspect supplied snapshots only and do NOT prove effective IAM or STS denial.',
+      counts: {
+        PASS: staticResults.filter((r) => r.status === 'PASS').length,
+        FAIL: staticResults.filter((r) => r.status === 'FAIL').length,
+        INDETERMINATE: staticResults.filter((r) => r.status === 'INDETERMINATE').length,
+        'NOT RUN': staticResults.filter((r) => r.status === 'NOT RUN').length,
+      },
+      results: staticResults,
+    },
+    liveAuthorizationProbes: {
+      status: 'BLOCKED',
+      note: 'Live probes require separate authorization and/or P7-11/P7-12 completion.',
+      results: liveResults,
+    },
+  };
 }
 
 /**
@@ -246,18 +421,5 @@ export function checkC01WorkflowConsistency(workflowText) {
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isMain) {
-  const results = evaluateStaticNegativeChecks(null);
-  console.log(
-    JSON.stringify(
-      {
-        task: 'P7-10 C-03',
-        mode: 'repository-only',
-        gcpMutationPerformed: false,
-        totalTests: NEGATIVE_AUTHZ_TESTS.length,
-        results,
-      },
-      null,
-      2,
-    ),
-  );
+  console.log(JSON.stringify(buildSeparatedVerificationReport(null), null, 2));
 }
