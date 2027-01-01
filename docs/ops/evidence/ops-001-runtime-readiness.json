@@ -1,0 +1,92 @@
+{
+  "taskId": "OPS-001",
+  "revision": "v3",
+  "mode": "static-repository-evidence-only",
+  "baseline": {
+    "branch": "feature/grapesjs-puck-page-builder",
+    "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690"
+  },
+  "deliverable": {
+    "branch": "ops/ops-001-runtime-readiness",
+    "prNumber": 25,
+    "docsOnly": true,
+    "ciRunOnHead": false,
+    "ciNote": "No CI workflow triggered on this docs-only PR head; not claimed as passed."
+  },
+  "evidenceIndex": [
+    { "id": "EV-01", "path": "package.json", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/package.json", "supports": ["OPS-01", "OPS-GAP-01"] },
+    { "id": "EV-02A", "path": ".github/workflows/quality.yml", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.github/workflows/quality.yml", "supports": ["OPS-01", "OPS-08", "OPS-GAP-01", "OPS-GAP-03"] },
+    { "id": "EV-02B", "path": ".github/workflows/page-builder-validation.yml", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.github/workflows/page-builder-validation.yml", "supports": ["OPS-01", "OPS-08", "OPS-GAP-01", "OPS-GAP-03"] },
+    { "id": "EV-03", "path": "server/start.js", "lines": "17-33", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/start.js#L17-L33", "supports": ["OPS-02", "OPS-05", "OPS-07", "OPS-GAP-06"] },
+    { "id": "EV-04", "path": "server/app.js", "lines": "24-32,53,58", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/app.js#L24-L32", "supports": ["OPS-02", "OPS-06", "OPS-GAP-05"] },
+    { "id": "EV-05", "path": "server/config/firebase-admin.js", "lines": "9,25-30", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/config/firebase-admin.js#L9-L30", "supports": ["OPS-02", "OPS-GAP-04"] },
+    { "id": "EV-06", "path": ".firebaserc", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.firebaserc", "supports": ["OPS-02", "OPS-GAP-04"] },
+    { "id": "EV-07", "path": "server/middleware/auth.js", "lines": "47,54,69,74,78", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/middleware/auth.js#L47-L78", "supports": ["OPS-03", "OPS-07"] },
+    { "id": "EV-08", "path": "server/middleware/rate-limit.js", "lines": "10,20,33,53", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/middleware/rate-limit.js#L10-L53", "supports": ["OPS-04", "OPS-07", "OPS-GAP-02"] },
+    { "id": "EV-09", "path": ".gcloudignore", "lines": null, "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/.gcloudignore", "supports": ["OPS-05", "OPS-GAP-07"] },
+    { "id": "EV-10", "path": "server/routes/health.js", "lines": "8-13", "sha": "ccb5ef559a6a84db487c79254b7b0f2032d08690", "url": "https://github.com/skywind-thp/depai-ecosystem/blob/ccb5ef559a6a84db487c79254b7b0f2032d08690/server/routes/health.js#L8-L13", "supports": ["OPS-06", "OPS-GAP-05"] }
+  ],
+  "contextualUnmergedQePrs": [
+    { "number": 17, "taskId": "QE-001", "headSha": "789659af86f2c964de2a45abe1fa8b067597067e", "state": "OPEN", "draft": true, "includedInBaseline": false },
+    { "number": 19, "taskId": "QE-002", "headSha": "1d860377dd2900525788f4d815444af1ada5c277", "state": "OPEN", "draft": true, "includedInBaseline": false, "artifactId": "18362989936" },
+    { "number": 20, "taskId": "QE-003", "headSha": "06893997ca8b893e2526b66895802d79fdbbf542", "state": "OPEN", "draft": true, "includedInBaseline": false },
+    { "number": 23, "taskId": "QE-004", "headSha": "6384c5f67568c40ce3f09701b547ad3d926ae994", "state": "OPEN", "draft": true, "includedInBaseline": false, "artifactId": "18367003356" }
+  ],
+  "environmentVariablesReferenced": [
+    { "name": "PORT", "default": "8080", "evidenceId": "EV-03", "isSecret": false },
+    { "name": "K_SERVICE", "default": null, "purpose": "Binds 0.0.0.0 on Cloud Run, 127.0.0.1 locally", "evidenceId": "EV-03", "isSecret": false },
+    { "name": "TRUST_PROXY", "default": "false", "purpose": "Enables Express trust proxy = 1 trusted hop when strictly 'true'", "evidenceId": "EV-04", "isSecret": false },
+    { "name": "NODE_ENV", "default": "non-production", "purpose": "Sets static cache maxAge 1h in production", "evidenceId": "EV-04", "isSecret": false }
+  ],
+  "domains": [
+    { "id": "OPS-01", "name": "Runtime baseline", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-01", "EV-02A", "EV-02B"] },
+    { "id": "OPS-02", "name": "Configuration", "repoDeclarationStatus": "OBSERVATION", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-03", "EV-04", "EV-05", "EV-06"] },
+    { "id": "OPS-03", "name": "Firebase/Auth", "repoDeclarationStatus": "OBSERVATION", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-07"] },
+    { "id": "OPS-04", "name": "Firestore operations", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-08"] },
+    { "id": "OPS-05", "name": "Cloud Run posture", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-03", "EV-09"] },
+    { "id": "OPS-06", "name": "Observability", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-04", "EV-10"] },
+    { "id": "OPS-07", "name": "Availability and recovery", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-03", "EV-07", "EV-08"] },
+    { "id": "OPS-08", "name": "Release controls", "repoDeclarationStatus": "GAP", "deployedRuntimeStatus": "NOT ASSESSED", "evidenceIds": ["EV-02A", "EV-02B"], "note": "Branch-protection status NOT ASSESSED (requires authorized repository-owner verification)." }
+  ],
+  "gaps": [
+    { "id": "OPS-GAP-01", "domain": "OPS-01", "priority": "P1", "scope": "repo", "evidenceIds": ["EV-01", "EV-02A", "EV-02B", "INV-05"], "title": "No matching runtime-version path (INV-02) or engines field (INV-05) found; CI version drift" },
+    { "id": "OPS-GAP-02", "domain": "OPS-04", "priority": "P1", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-08", "INV-02"], "title": "No matching Firestore TTL/index declaration path found by INV-02" },
+    { "id": "OPS-GAP-03", "domain": "OPS-08", "priority": "P1", "scope": "repo (protection NOT ASSESSED)", "evidenceIds": ["EV-02A", "EV-02B"], "title": "Baseline CI trigger gap, contents:write lockfile auto-commit; branch protection NOT ASSESSED" },
+    { "id": "OPS-GAP-04", "domain": "OPS-02", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-05", "EV-06"], "title": "No separate staging project declared in .firebaserc" },
+    { "id": "OPS-GAP-05", "domain": "OPS-06", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-04", "EV-10", "INV-02", "INV-04"], "title": "No matching structured-logger package (INV-04) or runbook/alert/monitor path (INV-02) found; health check is handle-presence only" },
+    { "id": "OPS-GAP-06", "domain": "OPS-07", "priority": "P2", "scope": "repo (live NOT ASSESSED)", "evidenceIds": ["EV-03", "INV-02", "INV-03"], "title": "No matching SIGTERM/server.close handler found by INV-03; no matching rollback/RTO/RPO path found by INV-02" },
+    { "id": "OPS-GAP-07", "domain": "OPS-05", "priority": "P3", "scope": "repo hygiene", "evidenceIds": ["EV-09"], "title": ".gcloudignore omits non-runtime files" }
+  ],
+  "repositoryInventory": {
+    "baselineSha": "ccb5ef559a6a84db487c79254b7b0f2032d08690",
+    "totalTrackedFiles": 73,
+    "rootEntries": [
+      ".firebaserc", ".gcloudignore", ".github", ".gitignore", "README.md", "TASKS.md",
+      "bun.lock", "firebase-applet-config.json", "firebase-blueprint.json", "firestore.rules",
+      "index.html", "package-lock.json", "package.json", "scripts", "server.js", "server",
+      "src", "test", "tsconfig.json", "vite.config.ts"
+    ],
+    "workflowsOnBaseline": [
+      ".github/workflows/page-builder-validation.yml",
+      ".github/workflows/quality.yml"
+    ],
+    "checks": [
+      { "id": "INV-02", "method": "filename regex for Dockerfile/.nvmrc/.node-version/cloudbuild/apphosting/firebase.json/firestore.indexes.json/service.yaml/terraform/runbook/alert/monitor/ops/slo/rto/rpo", "matchCount": 0, "interpretation": "No matching path found by the search criteria; does not prove absence under other names or out-of-band." },
+      { "id": "INV-03", "method": "git grep -n -E 'SIGTERM|SIGINT|server\\.close|graceful' ccb5ef559a6a84db487c79254b7b0f2032d08690 -- server/ server.js src/", "matchCount": 0, "interpretation": "No matching symbol found by the search criteria." },
+      { "id": "INV-04", "method": "git grep -n -E 'winston|pino|bunyan|log4js|@google-cloud/logging' ccb5ef559a6a84db487c79254b7b0f2032d08690 -- package.json server/ server.js", "matchCount": 0, "interpretation": "No matching structured-logger package found by the search criteria." },
+      { "id": "INV-05", "method": "git grep -n '\"engines\"' ccb5ef559a6a84db487c79254b7b0f2032d08690 -- package.json", "matchCount": 0, "interpretation": "No matching engines key found in package.json." }
+    ],
+    "scopeNote": "Absence in Git at ccb5ef559a6a84db487c79254b7b0f2032d08690 does not prove absence of out-of-band deployed controls."
+  },
+  "compliance": {
+    "productionAccessed": false,
+    "secretsRetrieved": false,
+    "liveProbingPerformed": false,
+    "codeOrConfigModified": false,
+    "docsOnlyBranchCreated": true,
+    "docsOnlyPrCreated": true,
+    "docsOnlyDeliverableNote": "Branch ops/ops-001-runtime-readiness and Draft PR #25 were intentionally created solely for the authorized OPS-001 documentation/evidence deliverable.",
+    "mergedOrDeployed": false,
+    "ops002Started": false
+  }
+}
