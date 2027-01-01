@@ -411,18 +411,45 @@ exit 0
     assert.equal(hangRes.status, 1);
     assert.ok(elapsedMs < 6000, `Expected timeout termination well under 10s, took ${elapsedMs}ms`);
 
-    // 5. Ready=True returned after deadline expires -> FAIL (rejected)
+    // 5. Ready=True returned after deadline expires (deterministic mock date + timeout) -> FAIL via NOW_AFTER >= DEADLINE branch
+    const detBinDir = path.join(dir, 'det-bin');
+    fs.mkdirSync(detBinDir);
+    const dateCountFile = path.join(dir, 'date-count.txt');
+    fs.writeFileSync(dateCountFile, '0');
+    const mockDate = `#!/usr/bin/env bash
+C=$(cat "${dateCountFile}")
+C=$(( C + 1 ))
+echo "$C" > "${dateCountFile}"
+if [ "$C" -le 2 ]; then
+  echo 1000
+else
+  echo 1005
+fi
+`;
+    const mockTimeout = `#!/usr/bin/env bash
+shift
+exec "$@"
+`;
+    fs.writeFileSync(path.join(detBinDir, 'date'), mockDate, { mode: 0o755 });
+    fs.writeFileSync(path.join(detBinDir, 'timeout'), mockTimeout, { mode: 0o755 });
     fs.writeFileSync(countFile, '0');
     const lateRes = spawnSync('bash', ['-c', pollScript], {
       env: {
         ...baseEnv,
+        PATH: `${detBinDir}${path.delimiter}${baseEnv.PATH}`,
         READINESS_TIMEOUT_SECS: '2',
-        MOCK_SLEEP: '2',
+        MOCK_SLEEP: '',
         MOCK_REV_JSON: JSON.stringify({ status: { conditions: [{ type: 'Ready', status: 'True' }] } }),
       },
       encoding: 'utf8',
     });
-    assert.equal(lateRes.status, 1);
+    assert.equal(lateRes.status, 1, 'Expected late Ready=True to be rejected');
+    assert.match(
+      `${lateRes.stdout}\n${lateRes.stderr}`,
+      /exceeded 2s deadline \(state ignored after deadline\)/,
+      'Must fail specifically via NOW_AFTER >= DEADLINE branch (not timeout exit 124)',
+    );
+    assert.equal(fs.readFileSync(countFile, 'utf8').trim(), '1');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
