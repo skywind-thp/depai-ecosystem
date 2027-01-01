@@ -1,0 +1,177 @@
+name: Deploy Cloud Run (OIDC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact 40-char lowercase commit SHA to deploy (must match dispatched ref)
+        required: true
+        type: string
+      environment:
+        description: Target GitHub Environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: production
+      service:
+        description: Cloud Run service name
+        required: true
+        type: string
+        default: depai
+      region:
+        description: Cloud Run region (e.g. asia-southeast1, us-central1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-cloud-run-${{ inputs.environment }}-${{ inputs.service }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.service }} (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout exact commit to deploy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.expected_sha }}
+
+      - name: Verify exact SHA, inputs, and OIDC secret presence
+        id: preflight
+        env:
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          SERVICE: ${{ inputs.service }}
+          REGION: ${{ inputs.region }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'upbeat-antonym-t3zd3' }}
+          HAS_WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+          HAS_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT != '' }}
+        run: |
+          if ! printf '%s' "${EXPECTED_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::expected_sha must be 40-char lowercase hex (got: '${EXPECTED_SHA}')"
+            exit 1
+          fi
+
+          if [ "${EVENT_SHA}" != "${EXPECTED_SHA}" ]; then
+            echo "::error::workflow_dispatch ref (${EVENT_REF}) points to ${EVENT_SHA}, != inputs.expected_sha (${EXPECTED_SHA})"
+            exit 1
+          fi
+
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+            echo "::error::git rev-parse HEAD (${ACTUAL_SHA}) != expected_sha (${EXPECTED_SHA})"
+            exit 1
+          fi
+
+          if ! printf '%s' "${SERVICE}" | grep -Eq '^[a-z0-9-]+$'; then
+            echo "::error::Invalid Cloud Run service name: '${SERVICE}'"
+            exit 1
+          fi
+
+          if ! printf '%s' "${REGION}" | grep -Eq '^[a-z0-9-]+$'; then
+            echo "::error::Invalid Cloud Run region: '${REGION}'"
+            exit 1
+          fi
+
+          if [ "${HAS_WIF_PROVIDER}" != "true" ] || [ "${HAS_SERVICE_ACCOUNT}" != "true" ]; then
+            echo "::error::Missing required OIDC secrets: GCP_WORKLOAD_IDENTITY_PROVIDER and/or GCP_SERVICE_ACCOUNT. Configure Workload Identity Federation before dispatching."
+            exit 1
+          fi
+
+          echo "tested_sha=${ACTUAL_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "project_id=${PROJECT_ID}" >> "${GITHUB_OUTPUT}"
+
+      - name: Authenticate to Google Cloud (OIDC / Workload Identity Federation)
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Capture previous active Cloud Run revision (rollback reference)
+        id: prev_rev
+        env:
+          PROJECT_ID: ${{ steps.preflight.outputs.project_id }}
+          SERVICE: ${{ inputs.service }}
+          REGION: ${{ inputs.region }}
+        run: |
+          PREV_REV="$(gcloud run services describe "${SERVICE}" \
+            --project "${PROJECT_ID}" \
+            --region "${REGION}" \
+            --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)"
+          echo "revision=${PREV_REV}" >> "${GITHUB_OUTPUT}"
+          echo "Previous ready revision: ${PREV_REV:-none}"
+
+      - name: Deploy source to Cloud Run
+        id: deploy
+        env:
+          PROJECT_ID: ${{ steps.preflight.outputs.project_id }}
+          SERVICE: ${{ inputs.service }}
+          REGION: ${{ inputs.region }}
+          DEPLOY_SHA: ${{ steps.preflight.outputs.tested_sha }}
+        run: |
+          gcloud run deploy "${SERVICE}" \
+            --source . \
+            --project "${PROJECT_ID}" \
+            --region "${REGION}" \
+            --labels="git-sha=${DEPLOY_SHA:0:12}" \
+            --quiet
+
+          NEW_REV="$(gcloud run services describe "${SERVICE}" \
+            --project "${PROJECT_ID}" \
+            --region "${REGION}" \
+            --format='value(status.latestReadyRevisionName)')"
+          SERVICE_URL="$(gcloud run services describe "${SERVICE}" \
+            --project "${PROJECT_ID}" \
+            --region "${REGION}" \
+            --format='value(status.url)')"
+
+          echo "revision=${NEW_REV}" >> "${GITHUB_OUTPUT}"
+          echo "url=${SERVICE_URL}" >> "${GITHUB_OUTPUT}"
+
+          {
+            echo "### Cloud Run Deployment Summary"
+            echo "- **Environment:** \`${{ inputs.environment }}\`"
+            echo "- **Project:** \`${PROJECT_ID}\`"
+            echo "- **Service:** \`${SERVICE}\` (\`${REGION}\`)"
+            echo "- **Deployed SHA:** \`${DEPLOY_SHA}\`"
+            echo "- **New Revision:** \`${NEW_REV}\`"
+            echo "- **Previous Revision:** \`${{ steps.prev_rev.outputs.revision || 'none' }}\`"
+            echo "- **Service URL:** ${SERVICE_URL}"
+            if [ -n "${{ steps.prev_rev.outputs.revision }}" ]; then
+              echo ""
+              echo "#### Rollback Command"
+              echo "\`\`\`bash"
+              echo "gcloud run services update-traffic ${SERVICE} --project=${PROJECT_ID} --region=${REGION} --to-revisions=${{ steps.prev_rev.outputs.revision }}=100"
+              echo "\`\`\`"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Post-deploy smoke test (/api/health)
+        env:
+          SERVICE_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            CODE="$(curl -sS -o /tmp/health.json -w '%{http_code}' "${SERVICE_URL}/api/health" || echo '000')"
+            echo "Attempt ${i}: GET ${SERVICE_URL}/api/health -> HTTP ${CODE}"
+            if [ "${CODE}" = "200" ]; then
+              cat /tmp/health.json
+              echo ""
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Post-deploy smoke test failed for ${SERVICE_URL}/api/health"
+          exit 1
