@@ -9,6 +9,7 @@ import {
   buildSmokeFixturePath,
   EXPECTED_FIREBASE_PROJECT_ID,
   EXPECTED_FIRESTORE_DATABASE_ID,
+  LOCKED_FIRESTORE_TARGET,
   runFirestoreConnectivityRead,
   runFirestoreTransactionProbe,
   runHealthInitCheck,
@@ -25,7 +26,11 @@ const VALID_TARGET = {
   databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
 };
 
-function createMockFirestore({ failReadback = false, failDelete = false } = {}) {
+function createMockFirestore({
+  failReadback = false,
+  failDelete = false,
+  injectForeignDocBeforeTx = false,
+} = {}) {
   const store = new Map();
   let deleteCalls = 0;
   let collectionCalls = 0;
@@ -71,19 +76,46 @@ function createMockFirestore({ failReadback = false, failDelete = false } = {}) 
     },
     async runTransaction(fn) {
       txCalls += 1;
+      if (injectForeignDocBeforeTx && txCalls === 1) {
+        // Simulate another process creating the document after pre-write read
+        for (const key of ['_ops_smoke_tests/p7_10_concurr01']) {
+          store.set(key, {
+            kind: 'smoke_test',
+            runId: 'other-run',
+            ownershipToken: 'foreign-token-999',
+          });
+        }
+      }
       const staged = [];
       const tx = {
         async get(ref) {
-          return ref.get();
+          const exists = store.has(ref.key);
+          const value = store.get(ref.key);
+          return {
+            exists,
+            data: () => (exists ? structuredClone(value) : undefined),
+          };
         },
         set(ref, data) {
-          staged.push({ key: ref.key, data });
+          staged.push({ type: 'set', key: ref.key, data });
+        },
+        delete(ref) {
+          staged.push({ type: 'delete', key: ref.key });
         },
       };
-      await fn(tx);
+      const ret = await fn(tx);
       for (const item of staged) {
-        store.set(item.key, structuredClone(item.data));
+        if (item.type === 'set') {
+          store.set(item.key, structuredClone(item.data));
+        } else if (item.type === 'delete') {
+          deleteCalls += 1;
+          if (failDelete) {
+            throw new Error('Simulated delete failure');
+          }
+          store.delete(item.key);
+        }
       }
+      return ret;
     },
   };
 }
@@ -114,17 +146,19 @@ test('R40-01: direct runFirestoreTransactionProbe invocation without allowLiveWr
   assert.equal(db.getTxCalls(), 0);
 });
 
-test('R40-02: validateFirestoreTarget rejects missing, unexpected, or mismatched projectId/databaseId', async () => {
+test('R40-02/R40-08: expected target is immutable and cannot be overridden by caller', async () => {
+  assert.equal(Object.isFrozen(LOCKED_FIRESTORE_TARGET), true);
   assert.deepEqual(validateFirestoreTarget(VALID_TARGET), VALID_TARGET);
   assert.throws(() => validateFirestoreTarget(undefined));
   assert.throws(() => validateFirestoreTarget({ databaseId: EXPECTED_FIRESTORE_DATABASE_ID }));
   assert.throws(() => validateFirestoreTarget({ projectId: EXPECTED_FIREBASE_PROJECT_ID }));
-  assert.throws(() =>
-    validateFirestoreTarget({
-      projectId: 'poetic-abacus-499707-m2',
-      databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
-    }),
-  );
+
+  // Even if caller passes a matching second arg attempting to override expected target, it MUST fail
+  const wrongTarget = {
+    projectId: 'poetic-abacus-499707-m2',
+    databaseId: EXPECTED_FIRESTORE_DATABASE_ID,
+  };
+  assert.throws(() => validateFirestoreTarget(wrongTarget, wrongTarget));
   assert.throws(() =>
     validateFirestoreTarget({
       projectId: EXPECTED_FIREBASE_PROJECT_ID,
@@ -137,19 +171,46 @@ test('R40-02: validateFirestoreTarget rejects missing, unexpected, or mismatched
     runFirestoreConnectivityRead({
       db,
       runId: 'badproj01',
-      target: { projectId: 'wrong-project', databaseId: EXPECTED_FIRESTORE_DATABASE_ID },
+      target: wrongTarget,
+      expectedTarget: wrongTarget,
     }),
   );
   await assert.rejects(() =>
     runFirestoreTransactionProbe({
       db,
       runId: 'baddb01',
-      target: { projectId: EXPECTED_FIREBASE_PROJECT_ID, databaseId: 'wrong-db' },
+      target: wrongTarget,
+      expectedTarget: wrongTarget,
       allowLiveWrite: true,
     }),
   );
   assert.equal(db.getCollectionCalls(), 0);
   assert.equal(db.getTxCalls(), 0);
+});
+
+test('R40-07: concurrent foreign document appearing before transaction is NEVER deleted during cleanup', async () => {
+  const warnings = [];
+  const db = createMockFirestore({ injectForeignDocBeforeTx: true });
+
+  const res = await runFirestoreTransactionProbe({
+    db,
+    runId: 'concurr01',
+    target: VALID_TARGET,
+    allowLiveWrite: true,
+    ownershipToken: 'my-own-token-123',
+    onCleanupWarning: (msg) => warnings.push(msg),
+  });
+
+  assert.equal(res.status, 'FAIL');
+  assert.equal(res.cleanupStatus, 'SKIPPED_FOREIGN_DOCUMENT');
+  assert.equal(db.getDeleteCalls(), 0);
+  assert.equal(db.store.has('_ops_smoke_tests/p7_10_concurr01'), true);
+  assert.equal(
+    db.store.get('_ops_smoke_tests/p7_10_concurr01').ownershipToken,
+    'foreign-token-999',
+  );
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /ownership token mismatch/i);
 });
 
 test('C-02: buildSmokeFixturePath enforces isolated _ops_smoke_tests/p7_10_<run_id> and blocks business collections', () => {
@@ -208,6 +269,7 @@ test('C-02: connectivity read and transaction probe succeed cleanly with explici
     runId: 'txcheck01',
     target: VALID_TARGET,
     allowLiveWrite: true,
+    ownershipToken: 'tok-clean-1',
     now: () => new Date('2027-01-01T09:00:00Z'),
   });
   assert.equal(txRes.status, 'PASS');
@@ -225,6 +287,7 @@ test('C-02: finally cleanup runs when readback fails and emits warning if delete
     runId: 'failread01',
     target: VALID_TARGET,
     allowLiveWrite: true,
+    ownershipToken: 'tok-fail-1',
   });
   assert.equal(failRes.status, 'FAIL');
   assert.equal(failRes.cleanupStatus, 'CLEANED');
@@ -238,6 +301,7 @@ test('C-02: finally cleanup runs when readback fails and emits warning if delete
     runId: 'faildel01',
     target: VALID_TARGET,
     allowLiveWrite: true,
+    ownershipToken: 'tok-fail-2',
     onCleanupWarning: (msg) => warnings.push(msg),
   });
   assert.equal(warnRes.status, 'FAIL');
