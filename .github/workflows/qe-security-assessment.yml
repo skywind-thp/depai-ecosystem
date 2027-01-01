@@ -12,8 +12,14 @@ on:
       - "package-lock.json"
       - "firebase.security-emulator.json"
       - "scripts/run-qe-004-security-assessment.mjs"
+      - "scripts/validate-qe-evidence.mjs"
       - ".github/workflows/qe-security-assessment.yml"
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact 40-char lowercase commit SHA to test (must match dispatched ref)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -29,19 +35,52 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout exact commit under test
-        id: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'workflow_dispatch' && inputs.expected_sha || github.sha }}
 
       - name: Verify exact tested SHA
+        id: verify_sha
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          INPUT_EXPECTED_SHA: ${{ inputs.expected_sha || '' }}
         run: |
+          case "${EVENT_NAME}" in
+            pull_request)
+              EXPECTED_SHA="${PR_HEAD_SHA}"
+              ;;
+            workflow_dispatch)
+              EXPECTED_SHA="${INPUT_EXPECTED_SHA}"
+              if [ "${EVENT_SHA}" != "${EXPECTED_SHA}" ]; then
+                echo "::error::workflow_dispatch ref (${EVENT_REF}) points to ${EVENT_SHA}, != inputs.expected_sha (${EXPECTED_SHA})"
+                exit 1
+              fi
+              ;;
+            push)
+              EXPECTED_SHA="${EVENT_SHA}"
+              ;;
+            *)
+              echo "::error::Unsupported event: ${EVENT_NAME}"
+              exit 1
+              ;;
+          esac
+
+          if ! printf '%s' "${EXPECTED_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::expectedSha must be 40-char lowercase hex (got: '${EXPECTED_SHA}')"
+            exit 1
+          fi
+
           ACTUAL_SHA="$(git rev-parse HEAD)"
-          echo "expected=${EXPECTED_SHA}"
-          echo "actual=${ACTUAL_SHA}"
-          test "${ACTUAL_SHA}" = "${EXPECTED_SHA}"
+          if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+            echo "::error::git rev-parse HEAD (${ACTUAL_SHA}) != expectedSha (${EXPECTED_SHA})"
+            exit 1
+          fi
+
+          echo "expected_sha=${EXPECTED_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "tested_sha=${ACTUAL_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -59,7 +98,28 @@ jobs:
         run: npm ci
 
       - name: Run QE-004 Security Assessment suite
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_EVENT_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          EXPECTED_SHA: ${{ steps.verify_sha.outputs.expected_sha }}
+          TESTED_SHA: ${{ steps.verify_sha.outputs.tested_sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/run-qe-004-security-assessment.mjs
+
+      - name: Validate QE-004 evidence report (fail-closed)
+        env:
+          EXPECTED_SHA: ${{ steps.verify_sha.outputs.expected_sha }}
+          TESTED_SHA: ${{ steps.verify_sha.outputs.tested_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_REF: ${{ github.ref }}
+          EVENT_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/validate-qe-evidence.mjs --suite qe-004 --report docs/security/evidence/qe-004-security-report.json
 
       - name: Upload QE-004 evidence artifact
         if: always()
