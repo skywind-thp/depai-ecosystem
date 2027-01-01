@@ -132,7 +132,7 @@ jobs:
         run: node scripts/validate-qe-evidence.mjs --suite qe-001 --report docs/qe/evidence/qe-001-firestore-rules-report.json --cleanup-report docs/qe/evidence/qe-17-04-cleanup-report.json
 
       - name: Upload QE-001 and QE-17-04 evidence artifacts
-        if: always()
+        if: always() && steps.verify_sha.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: qe-001-evidence
