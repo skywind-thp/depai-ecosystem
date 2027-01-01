@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Component, useCallback, useEffect, useState } from 'react';
 import { Footer } from './components/Footer';
 import { GlobalModals } from './components/GlobalModals';
 import { Navbar } from './components/Navbar';
@@ -12,108 +12,109 @@ import { RoadmapPage } from './pages/RoadmapPage';
 import { RobotOSPage } from './pages/RobotOSPage';
 import { TechPage } from './pages/TechPage';
 
-const VALID_ROUTES: RoutePath[] = [
-  '/corporate',
-  '/tech',
-  '/roadmap',
-  '/about',
-  '/os',
-  '/academy',
-  '/partner',
-  '/admin',
+const ROUTES: readonly RoutePath[] = [
+  '/corporate', '/tech', '/roadmap', '/about', '/os', '/academy', '/partner', '/admin',
 ];
 
-function parseHash(): RoutePath {
-  const raw = window.location.hash.replace(/^#/, '') || '/corporate';
-  return VALID_ROUTES.includes(raw as RoutePath) ? (raw as RoutePath) : '/corporate';
+function parseRoute(): RoutePath {
+  const value = window.location.hash.replace(/^#/, '').split('?')[0] || '/corporate';
+  return ROUTES.includes(value as RoutePath) ? (value as RoutePath) : '/corporate';
+}
+
+class RouteErrorBoundary extends Component<
+  React.PropsWithChildren,
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('Page rendering failed:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <section className="mx-auto flex min-h-[55vh] max-w-3xl flex-col items-start justify-center px-5 py-16">
+          <p className="page-kicker">APPLICATION ERROR</p>
+          <h1 className="mt-3 text-3xl font-semibold text-white">Không thể hiển thị trang</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-slate-400">
+            Đã xảy ra lỗi khi tải nội dung. Bạn có thể tải lại trang hoặc quay về trang tổng quan.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <button className="button-primary" onClick={() => window.location.reload()}>Tải lại</button>
+            <a className="button-secondary" href="#/corporate">Về tổng quan</a>
+          </div>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function renderPage(route: RoutePath, navigate: (to: RoutePath) => void, lang: Lang) {
+  switch (route) {
+    case '/tech': return <TechPage />;
+    case '/roadmap': return <RoadmapPage navigate={navigate} />;
+    case '/about': return <AboutPage navigate={navigate} />;
+    case '/os': return <RobotOSPage navigate={navigate} />;
+    case '/academy': return <AcademyPage />;
+    case '/partner': return <PartnerGatePage />;
+    case '/admin': return <AdminGatePage />;
+    case '/corporate':
+    default: return <CorporatePage navigate={navigate} lang={lang} />;
+  }
 }
 
 export default function App() {
-  const [route, setRoute] = useState<RoutePath>(parseHash);
+  const [route, setRoute] = useState<RoutePath>(parseRoute);
   const [lang, setLang] = useState<Lang>('VI');
   const [modal, setModal] = useState<ModalType>('none');
-  const [dualMode, setDualMode] = useState(false);
+
+  const navigate = useCallback((to: RoutePath) => {
+    if (window.location.hash !== `#${to}`) {
+      window.location.hash = to;
+    }
+    setRoute(to);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   useEffect(() => {
-    if (!window.location.hash) {
-      window.location.hash = '#/corporate';
-    }
-    const onHash = () => {
-      setRoute(parseHash());
+    if (!window.location.hash) window.history.replaceState(null, '', '#/corporate');
+    const onHashChange = () => {
+      setRoute(parseRoute());
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setModal((m) => (m === 'command' ? 'none' : 'command'));
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setModal((current) => current === 'command' ? 'none' : 'command');
       }
-      if (e.key === 'Escape') {
-        setModal('none');
-      }
+      if (event.key === 'Escape') setModal('none');
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const navigate = (to: RoutePath) => {
-    window.location.hash = `#${to}`;
-    setRoute(to);
-  };
-
-  const renderPage = (r: RoutePath) => {
-    switch (r) {
-      case '/tech':
-        return <TechPage />;
-      case '/roadmap':
-        return <RoadmapPage navigate={navigate} />;
-      case '/about':
-        return <AboutPage navigate={navigate} />;
-      case '/os':
-        return <RobotOSPage navigate={navigate} />;
-      case '/academy':
-        return <AcademyPage />;
-      case '/partner':
-        return <PartnerGatePage />;
-      case '/admin':
-        return <AdminGatePage />;
-      case '/corporate':
-      default:
-        return <CorporatePage navigate={navigate} lang={lang} />;
-    }
-  };
-
-  const isOs = route === '/os';
-
   return (
-    <div className="min-h-screen bg-[#030811] text-slate-100 flex flex-col">
-      {!isOs && <Navbar route={route} navigate={navigate} lang={lang} setLang={setLang} />}
-
-      {dualMode ? (
-        <div className="flex-1 grid lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-cyan-500/25">
-          <div className="overflow-y-auto max-h-[calc(100vh-4rem)]">{renderPage(route)}</div>
-          <div className="overflow-y-auto max-h-[calc(100vh-4rem)] bg-[#02060d]">
-            <AcademyPage />
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1">{renderPage(route)}</div>
-      )}
-
-      {!isOs && !dualMode && <Footer navigate={navigate} lang={lang} />}
-
-      <SuperAppDock
-        route={route}
-        navigate={navigate}
-        openModal={setModal}
-        dualMode={dualMode}
-        setDualMode={setDualMode}
-      />
-
+    <div className="app-frame">
+      <a className="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
+      <Navbar route={route} navigate={navigate} lang={lang} setLang={setLang} />
+      <main id="main-content" className="app-main" tabIndex={-1}>
+        <RouteErrorBoundary key={route}>
+          {renderPage(route, navigate, lang)}
+        </RouteErrorBoundary>
+      </main>
+      <Footer navigate={navigate} lang={lang} />
+      <SuperAppDock route={route} navigate={navigate} openModal={setModal} />
       <GlobalModals modal={modal} close={() => setModal('none')} navigate={navigate} />
     </div>
   );

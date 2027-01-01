@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Activity, Box, CheckCircle2, Code2, Command, Play, Wallet, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Command, Search, X } from 'lucide-react';
 import { RoutePath } from '../data/siteData';
 import { ModalType } from './SuperAppDock';
 
@@ -9,204 +9,70 @@ interface GlobalModalsProps {
   navigate: (to: RoutePath) => void;
 }
 
+const COMMANDS: { label: string; description: string; path: RoutePath }[] = [
+  { label: 'Tổng quan doanh nghiệp', description: 'DePAI Ecosystem', path: '/corporate' },
+  { label: 'Kiến trúc công nghệ', description: 'Các lớp công nghệ và mô phỏng', path: '/tech' },
+  { label: 'RobotOS', description: 'Không gian mô phỏng cục bộ', path: '/os' },
+  { label: 'Học viện DePAI', description: 'Chương trình học và bài kiểm tra', path: '/academy' },
+  { label: 'Lộ trình phát triển', description: 'Các giai đoạn và mục tiêu', path: '/roadmap' },
+  { label: 'Thông tin và liên hệ', description: 'Về ThienPhong Tech', path: '/about' },
+  { label: 'Cổng đối tác', description: 'Gửi yêu cầu đăng ký Node', path: '/partner' },
+  { label: 'Cổng quản trị', description: 'Khu vực xác thực quản trị', path: '/admin' },
+];
+
 export const GlobalModals: React.FC<GlobalModalsProps> = ({ modal, close, navigate }) => {
-  const [cmdQuery, setCmdQuery] = useState('');
-  const [robotType, setRobotType] = useState<'6-DOF' | 'AMR'>('6-DOF');
-  const [renderStyle, setRenderStyle] = useState<'Solid' | 'Wire' | 'Holo'>('Holo');
-  const [sandboxPreset, setSandboxPreset] = useState(0);
-  const [sandboxRan, setSandboxRan] = useState(false);
-  const [rpcNet, setRpcNet] = useState('peaq Krest Testnet');
-  const [connectedWallet, setConnectedWallet] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const filtered = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase();
+    return COMMANDS.filter((item) => !term || `${item.label} ${item.description}`.toLocaleLowerCase().includes(term));
+  }, [query]);
 
-  if (modal === 'none') return null;
+  useEffect(() => {
+    if (modal === 'command') {
+      setQuery('');
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    }
+  }, [modal]);
 
-  const commands: { label: string; hint: string; action: () => void }[] = [
-    { label: 'Tổng Quan Doanh Nghiệp (Corporate)', hint: '#/corporate', action: () => { navigate('/corporate'); close(); } },
-    { label: 'Công Nghệ Lõi L1 & ZKP Whitepaper', hint: '#/tech', action: () => { navigate('/tech'); close(); } },
-    { label: 'Lộ Trình Phát Triển 2024-2030', hint: '#/roadmap', action: () => { navigate('/roadmap'); close(); } },
-    { label: 'RobotOS 3D LIVE Cockpit', hint: '#/os', action: () => { navigate('/os'); close(); } },
-    { label: 'Học Viện DePAI Master Academy (108 Bài)', hint: '#/academy', action: () => { navigate('/academy'); close(); } },
-    { label: 'Cổng Đối Tác Node (60 Cụm)', hint: '#/partner', action: () => { navigate('/partner'); close(); } },
-    { label: 'Về Chúng Tôi (About Us & Contact)', hint: '#/about', action: () => { navigate('/about'); close(); } },
-    { label: 'CMS Quản Trị Viên', hint: '#/admin', action: () => { navigate('/admin'); close(); } },
-  ].filter((c) => !cmdQuery.trim() || c.label.toLowerCase().includes(cmdQuery.toLowerCase()));
+  if (modal !== 'command') return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={close}>
-      <div
-        className="w-full max-w-2xl rounded-2xl bg-[#060f1e] border border-cyan-500/40 shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-white/[0.02]">
-          <div className="flex items-center gap-2 font-mono text-xs font-bold text-cyan-300">
-            {modal === 'command' && <><Command className="w-4 h-4" /> BẢNG LỆNH SIÊU ỨNG DỤNG (⌘K)</>}
-            {modal === 'twin3d' && <><Box className="w-4 h-4" /> 3D DIGITAL TWIN • ROBOT KINEMATICS SIMULATOR</>}
-            {modal === 'sandbox' && <><Code2 className="w-4 h-4" /> INTERACTIVE CODE SANDBOX &amp; TEST SUITE</>}
-            {modal === 'wallet' && <><Wallet className="w-4 h-4" /> CỔNG KẾT NỐI WEB3 &amp; MACHINE DID</>}
-            {modal === 'telemetry' && <><Activity className="w-4 h-4" /> SUPER APP WIDGET HUB • REAL-TIME TELEMETRY</>}
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="command-title" className="command-dialog">
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-teal-400/10 p-2 text-teal-200"><Command className="h-4 w-4" /></span>
+            <div>
+              <h2 id="command-title" className="text-sm font-semibold text-white">Bảng điều hướng</h2>
+              <p className="text-[11px] text-slate-500">Chọn phân hệ cần mở</p>
+            </div>
           </div>
-          <button onClick={close} className="text-slate-400 hover:text-white cursor-pointer">
-            <X className="w-4 h-4" />
-          </button>
+          <button type="button" onClick={close} className="icon-button" aria-label="Đóng"><X className="h-4 w-4" /></button>
         </div>
 
-        {/* Body */}
-        <div className="p-5 space-y-4">
-          {modal === 'command' && (
-            <>
-              <input
-                autoFocus
-                value={cmdQuery}
-                onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Tìm phân hệ, bài học, lệnh hệ thống..."
-                className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:border-cyan-400"
-              />
-              <div className="space-y-1.5 max-h-72 overflow-y-auto">
-                {commands.map((c) => (
-                  <button
-                    key={c.hint}
-                    onClick={c.action}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.03] hover:bg-cyan-500/15 border border-white/5 hover:border-cyan-400/35 flex items-center justify-between text-left transition cursor-pointer"
-                  >
-                    <span className="text-sm text-slate-200">{c.label}</span>
-                    <span className="font-mono text-[11px] text-cyan-400">{c.hint}</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
-          {modal === 'twin3d' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2 font-mono text-xs">
-                {(['6-DOF', 'AMR'] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setRobotType(t)}
-                    className={`px-3 py-1.5 rounded-lg border cursor-pointer ${
-                      robotType === t ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200' : 'bg-white/5 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {t === '6-DOF' ? 'Robot 6-DOF' : 'Xe Tự Hành AMR'}
-                  </button>
-                ))}
-                {(['Solid', 'Wire', 'Holo'] as const).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setRenderStyle(s)}
-                    className={`px-3 py-1.5 rounded-lg border cursor-pointer ${
-                      renderStyle === s ? 'bg-purple-500/20 border-purple-400 text-purple-200' : 'bg-white/5 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-              <div className="h-56 rounded-xl bg-[#010409] border border-cyan-500/25 flex flex-col items-center justify-center font-mono text-xs text-cyan-300 space-y-2">
-                <Box className="w-12 h-12 text-cyan-400 animate-pulse" />
-                <div>MODEL: {robotType} · RENDER: {renderStyle.toUpperCase()} · 60 FPS</div>
-                <div className="text-slate-400">J1: 42.1° · J2: -18.5° · J3: 90.0° · Torque: 12.4 Nm</div>
-              </div>
-            </div>
-          )}
-
-          {modal === 'sandbox' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2 font-mono text-xs">
-                {['Forward Kinematics 2D/3D', 'Ring Buffer O(1)', 'Volatile Purge-by-Default'].map((p, i) => (
-                  <button
-                    key={p}
-                    onClick={() => { setSandboxPreset(i); setSandboxRan(false); }}
-                    className={`px-3 py-1.5 rounded-lg border cursor-pointer ${
-                      sandboxPreset === i ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={() => setSandboxRan(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-mono text-xs font-bold cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5" /> Chạy Kiểm Thử ARM Cortex-M
+        <div className="p-4">
+          <label htmlFor="command-search" className="sr-only">Tìm phân hệ</label>
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3">
+            <Search className="h-4 w-4 text-slate-500" />
+            <input ref={inputRef} id="command-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm phân hệ..." className="min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-slate-500" />
+            <kbd className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-500">ESC</kbd>
+          </div>
+          <div className="mt-3 max-h-[min(55vh,420px)] space-y-1 overflow-y-auto">
+            {filtered.map((item) => (
+              <button key={item.path} type="button" onClick={() => { close(); navigate(item.path); }} className="group flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-teal-400/10">
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-slate-200 group-hover:text-white">{item.label}</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">{item.description}</span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-slate-600 group-hover:text-teal-200" />
               </button>
-              {sandboxRan && (
-                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/35 font-mono text-xs text-emerald-300 space-y-1">
-                  <div>✓ 3/3 Test Cases PASSED · 48 CPU Cycles · 1.2 µs · Heap: 0 Bytes</div>
-                </div>
-              )}
-            </div>
-          )}
-
-          {modal === 'wallet' && (
-            <div className="space-y-4">
-              <div>
-                <div className="font-mono text-xs text-slate-400 mb-2">CHỌN MẠNG RPC</div>
-                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
-                  {['peaq Krest Testnet', 'DePAI Hà Nội RPC', 'Substrate Local Node', 'In-Memory RPC Mock'].map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => setRpcNet(r)}
-                      className={`p-2.5 rounded-xl border text-left cursor-pointer ${
-                        rpcNet === r ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200' : 'bg-white/5 border-white/10 text-slate-400'
-                      }`}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="font-mono text-xs text-slate-400 mb-2">KẾT NỐI VÍ WEB3</div>
-                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
-                  {['Polkadot{.js}', 'Talisman', 'SubWallet', 'MetaMask / Rabby'].map((w) => (
-                    <button
-                      key={w}
-                      onClick={() => setConnectedWallet(w)}
-                      className="p-3 rounded-xl bg-white/5 border border-white/10 hover:border-amber-400/50 text-white text-left cursor-pointer"
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {connectedWallet && (
-                <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 font-mono text-xs text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Đã kết nối {connectedWallet} trên {rpcNet} (did:peaq:5GrwvaEF...)</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {modal === 'telemetry' && (
-            <div className="grid sm:grid-cols-2 gap-3 font-mono text-xs">
-              <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
-                <div className="text-cyan-400">6-DOF JOINT TELEMETRY</div>
-                <div className="text-white">J1..J6 Torque: 12.4 Nm (Nominal)</div>
-                <div className="text-slate-400">Control Loop: 1,000 Hz · 4.8 µs Jitter</div>
-              </div>
-              <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
-                <div className="text-emerald-400">WASM HEAP / STACK PROFILER</div>
-                <div className="text-white">Static Arena: 412 / 4096 Bytes</div>
-                <div className="text-slate-400">Dynamic Malloc: 0 Calls (Zero-Malloc)</div>
-              </div>
-              <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
-                <div className="text-purple-400">PEAQ DID &amp; POPW STATS</div>
-                <div className="text-white">8,492 Active Nodes · 1.28M ZKP/24h</div>
-                <div className="text-slate-400">Revenue Pool: $2.42M+ USDC</div>
-              </div>
-              <div className="p-4 rounded-xl bg-white/[0.04] border border-white/10 space-y-1">
-                <div className="text-amber-400">SYSTEM HA &amp; FAILOVER</div>
-                <div className="text-white">Active-Active: Hòa Lạc ↔ Đà Nẵng</div>
-                <div className="text-slate-400">SLA Uptime: 99.98%</div>
-              </div>
-            </div>
-          )}
+            ))}
+            {filtered.length === 0 && <p className="px-3 py-8 text-center text-sm text-slate-500">Không tìm thấy phân hệ phù hợp.</p>}
+          </div>
         </div>
-      </div>
+        <div className="border-t border-white/[0.07] px-5 py-3 text-[10px] text-slate-600">Phím tắt: Ctrl/⌘ + K</div>
+      </section>
     </div>
   );
 };

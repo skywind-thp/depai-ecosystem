@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { DataNotice } from '../components/DataNotice';
 import {
   Activity,
   Bot,
@@ -35,15 +36,15 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
   const [paused, setPaused] = useState(false);
   const [cliInput, setCliInput] = useState('');
   const [logs, setLogs] = useState<string[]>([
-    '[ZKP] Groth16 proof π verified (128B) · BN254 · 4.1ms',
-    '[M2M] Escrow release 0.42 USDC -> did:peaq:5GrwvaEF...',
+    '[ZKP] Demo Groth16 proof π (128B) · BN254 · 4.1ms',
+    '[M2M] Simulated escrow release 0.42 USDC -> did:peaq:5GrwvaEF...',
     '[ROBOT] BARISTA-01 RT-PREEMPT jitter: 4.8 µs (NOMINAL)',
     '[NODE] Hoa-Lac-HN-01 synced 4,100 edge peers',
   ]);
   const [ramCells, setRamCells] = useState<string[]>(() => Array.from({ length: 48 }, () => '0xFF'));
   const [merkleVerified, setMerkleVerified] = useState(false);
   const [m2mTxs, setM2mTxs] = useState([
-    { id: '0x9a4f...12e8', from: 'BARISTA-01', chain: 'peaq L1 → Base L2', amount: '1.85 USDC', status: 'FINALIZED' },
+    { id: '0x9a4f...12e8', from: 'BARISTA-01', chain: 'peaq L1 → Base L2', amount: '1.85 USDC', status: 'SIMULATED' },
     { id: '0x7c1b...88a2', from: 'AMR-KHO-02', chain: 'peaq L1 → Base L2', amount: '12.40 USDC', status: 'FINALIZED' },
     { id: '0x3d8e...41f0', from: 'CAREBOT-04', chain: 'peaq L1 → Base L2', amount: '4.50 USDC', status: 'FINALIZED' },
   ]);
@@ -72,7 +73,7 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
       '[ZKP] Purge-by-Default SRAM 0x2000_0000 -> 0x00 (0B retained)',
       '[M2M] LayerZero V2 DVN confirmed Base L2 Escrow batch #4821',
       '[ROBOT] AMR-KHO-02 LiDAR SLAM loop closure: error 0.002m',
-      '[NODE] Da-Nang-DN-02 heartbeat OK · 99.98% SLA',
+      '[NODE] Da-Nang-DN-02 heartbeat OK · SLA demo value',
     ];
     const t = setInterval(() => {
       const msg = samples[Math.floor(Math.random() * samples.length)];
@@ -198,12 +199,13 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
 
   return (
     <div className="min-h-screen bg-[#02060d] text-slate-100 flex flex-col pb-20">
+      <div className="px-4 pt-3"><DataNotice compact /></div>
       {/* Top Cockpit Bar */}
       <header className="border-b border-cyan-500/25 bg-[#040b18] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
           <span className="font-mono text-xs sm:text-sm font-bold text-cyan-300">
-            THIENPHONG [DePAI_OS] <span className="text-slate-400 font-normal">v4.8.2_SUBSTRATE_STABLE</span>
+            THIENPHONG [DePAI_OS] <span className="text-slate-400 font-normal">SIMULATION BUILD</span>
           </span>
         </div>
 
@@ -332,7 +334,7 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
                 </form>
                 <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px] text-center pt-1">
                   <div className="p-1.5 rounded bg-white/5 text-cyan-300">248 pkts/s</div>
-                  <div className="p-1.5 rounded bg-white/5 text-emerald-300">8,492 NODES</div>
+                  <div className="p-1.5 rounded bg-white/5 text-emerald-300">DEMO NODES</div>
                   <div className="p-1.5 rounded bg-white/5 text-purple-300">1.28M+ ZKP</div>
                 </div>
               </div>
@@ -356,7 +358,7 @@ export const RobotOSPage: React.FC<RobotOSPageProps> = ({ navigate }) => {
                     </button>
                   ))}
                 </div>
-                <span className="font-mono text-[11px] text-emerald-300">WebGL 2.0 · 60 FPS</span>
+                <span className="font-mono text-[11px] text-emerald-300">Canvas demo · FPS not benchmarked</span>
               </div>
 
               <div className="relative rounded-xl bg-[#01050c] border border-cyan-500/20 overflow-hidden flex items-center justify-center">
