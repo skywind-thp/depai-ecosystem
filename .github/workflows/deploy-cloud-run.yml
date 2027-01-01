@@ -1,5 +1,13 @@
 name: Deploy Cloud Run (OIDC)
 
+# Minimum IAM permissions for the deploy Service Account (GCP_SERVICE_ACCOUNT):
+# - Cloud Run deploy & traffic update: roles/run.developer (service 'depai', region 'asia-southeast1')
+# - Act as Cloud Run runtime SA:       roles/iam.serviceAccountUser (on runtime SA only)
+# - Source build (--source .):         roles/cloudbuild.builds.editor, roles/logging.logWriter,
+#                                      roles/storage.objectAdmin (Cloud Build source bucket only)
+# - Push built image:                  roles/artifactregistry.writer (Artifact Registry repo in asia-southeast1)
+# - GitHub OIDC binding:               roles/iam.workloadIdentityUser (principalSet locked to skywind-thp/depai-ecosystem)
+
 on:
   workflow_dispatch:
     inputs:
@@ -12,32 +20,27 @@ on:
         required: true
         type: choice
         options:
-          - staging
           - production
         default: production
-      service:
-        description: Cloud Run service name
-        required: true
-        type: string
-        default: depai
-      region:
-        description: Cloud Run region (e.g. asia-southeast1, us-central1)
-        required: true
-        type: string
 
 permissions:
   contents: read
   id-token: write
 
 concurrency:
-  group: deploy-cloud-run-${{ inputs.environment }}-${{ inputs.service }}
+  group: deploy-cloud-run-production-depai-asia-southeast1
   cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: upbeat-antonym-t3zd3
+  CLOUD_RUN_REGION: asia-southeast1
+  CLOUD_RUN_SERVICE: depai
 
 jobs:
   deploy:
-    name: Deploy ${{ inputs.service }} (${{ inputs.environment }})
+    name: Deploy depai (asia-southeast1)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     environment: ${{ inputs.environment }}
     steps:
       - name: Checkout exact commit to deploy
@@ -45,18 +48,21 @@ jobs:
         with:
           ref: ${{ inputs.expected_sha }}
 
-      - name: Verify exact SHA, inputs, and OIDC secret presence
+      - name: Verify exact SHA, locked target, and OIDC secret presence
         id: preflight
         env:
+          EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
           EVENT_SHA: ${{ github.sha }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
-          SERVICE: ${{ inputs.service }}
-          REGION: ${{ inputs.region }}
-          PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'upbeat-antonym-t3zd3' }}
           HAS_WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
           HAS_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT != '' }}
         run: |
+          if [ "${EVENT_NAME}" != "workflow_dispatch" ]; then
+            echo "::error::Deployment only supports workflow_dispatch (got: '${EVENT_NAME}')"
+            exit 1
+          fi
+
           if ! printf '%s' "${EXPECTED_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
             echo "::error::expected_sha must be 40-char lowercase hex (got: '${EXPECTED_SHA}')"
             exit 1
@@ -73,13 +79,8 @@ jobs:
             exit 1
           fi
 
-          if ! printf '%s' "${SERVICE}" | grep -Eq '^[a-z0-9-]+$'; then
-            echo "::error::Invalid Cloud Run service name: '${SERVICE}'"
-            exit 1
-          fi
-
-          if ! printf '%s' "${REGION}" | grep -Eq '^[a-z0-9-]+$'; then
-            echo "::error::Invalid Cloud Run region: '${REGION}'"
+          if [ "${GCP_PROJECT_ID}" != "upbeat-antonym-t3zd3" ] || [ "${CLOUD_RUN_REGION}" != "asia-southeast1" ] || [ "${CLOUD_RUN_SERVICE}" != "depai" ]; then
+            echo "::error::Unexpected deployment target (${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE})"
             exit 1
           fi
 
@@ -88,8 +89,9 @@ jobs:
             exit 1
           fi
 
+          SHORT_SHA="${ACTUAL_SHA:0:12}"
           echo "tested_sha=${ACTUAL_SHA}" >> "${GITHUB_OUTPUT}"
-          echo "project_id=${PROJECT_ID}" >> "${GITHUB_OUTPUT}"
+          echo "canary_tag=canary-${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
 
       - name: Authenticate to Google Cloud (OIDC / Workload Identity Federation)
         uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
@@ -100,78 +102,188 @@ jobs:
       - name: Setup Google Cloud CLI
         uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
 
-      - name: Capture previous active Cloud Run revision (rollback reference)
-        id: prev_rev
-        env:
-          PROJECT_ID: ${{ steps.preflight.outputs.project_id }}
-          SERVICE: ${{ inputs.service }}
-          REGION: ${{ inputs.region }}
+      - name: Capture current active Cloud Run traffic & revision (rollback target)
+        id: prev_traffic
         run: |
-          PREV_REV="$(gcloud run services describe "${SERVICE}" \
-            --project "${PROJECT_ID}" \
-            --region "${REGION}" \
-            --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)"
-          echo "revision=${PREV_REV}" >> "${GITHUB_OUTPUT}"
-          echo "Previous ready revision: ${PREV_REV:-none}"
+          SVC_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${CLOUD_RUN_REGION}" \
+            --format=json)"
 
-      - name: Deploy source to Cloud Run
+          ROLLBACK_SPEC="$(printf '%s' "${SVC_JSON}" | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          entries = [
+              f"{t[\"revisionName\"]}={t[\"percent\"]}"
+              for t in data.get("status", {}).get("traffic", [])
+              if t.get("revisionName") and int(t.get("percent", 0)) > 0
+          ]
+          print(",".join(entries))
+          ')"
+
+          PREV_LATEST_REV="$(printf '%s' "${SVC_JSON}" | python3 -c '
+          import json, sys
+          print(json.load(sys.stdin).get("status", {}).get("latestReadyRevisionName", ""))
+          ')"
+
+          if [ -z "${ROLLBACK_SPEC}" ]; then
+            echo "::error::Could not determine active traffic-serving revision for ${CLOUD_RUN_SERVICE} (${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}); aborting to avoid unrecoverable deploy."
+            exit 1
+          fi
+
+          echo "has_previous=true" >> "${GITHUB_OUTPUT}"
+          echo "rollback_spec=${ROLLBACK_SPEC}" >> "${GITHUB_OUTPUT}"
+          echo "prev_latest_rev=${PREV_LATEST_REV}" >> "${GITHUB_OUTPUT}"
+          echo "Captured rollback traffic spec: ${ROLLBACK_SPEC}"
+
+      - name: Deploy candidate revision with zero live traffic (canary tag)
         id: deploy
         env:
-          PROJECT_ID: ${{ steps.preflight.outputs.project_id }}
-          SERVICE: ${{ inputs.service }}
-          REGION: ${{ inputs.region }}
           DEPLOY_SHA: ${{ steps.preflight.outputs.tested_sha }}
+          CANARY_TAG: ${{ steps.preflight.outputs.canary_tag }}
         run: |
-          gcloud run deploy "${SERVICE}" \
+          gcloud run deploy "${CLOUD_RUN_SERVICE}" \
             --source . \
-            --project "${PROJECT_ID}" \
-            --region "${REGION}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${CLOUD_RUN_REGION}" \
+            --no-traffic \
+            --tag="${CANARY_TAG}" \
             --labels="git-sha=${DEPLOY_SHA:0:12}" \
             --quiet
 
-          NEW_REV="$(gcloud run services describe "${SERVICE}" \
-            --project "${PROJECT_ID}" \
-            --region "${REGION}" \
-            --format='value(status.latestReadyRevisionName)')"
-          SERVICE_URL="$(gcloud run services describe "${SERVICE}" \
-            --project "${PROJECT_ID}" \
-            --region "${REGION}" \
-            --format='value(status.url)')"
+          SVC_JSON="$(gcloud run services describe "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${CLOUD_RUN_REGION}" \
+            --format=json)"
+
+          CANDIDATE_INFO="$(printf '%s' "${SVC_JSON}" | CANARY_TAG="${CANARY_TAG}" python3 -c '
+          import json, os, sys
+          tag = os.environ["CANARY_TAG"]
+          data = json.load(sys.stdin)
+          for t in data.get("status", {}).get("traffic", []):
+              if t.get("tag") == tag:
+                  print(t.get("revisionName", ""))
+                  print(t.get("url", ""))
+                  break
+          ')"
+          NEW_REV="$(printf '%s\n' "${CANDIDATE_INFO}" | sed -n '1p')"
+          CANARY_URL="$(printf '%s\n' "${CANDIDATE_INFO}" | sed -n '2p')"
+          SERVICE_URL="$(printf '%s' "${SVC_JSON}" | python3 -c '
+          import json, sys
+          print(json.load(sys.stdin).get("status", {}).get("url", ""))
+          ')"
+
+          if [ -z "${NEW_REV}" ] || [ -z "${CANARY_URL}" ]; then
+            echo "::error::Failed to resolve candidate revision or tagged canary URL for tag '${CANARY_TAG}'"
+            exit 1
+          fi
 
           echo "revision=${NEW_REV}" >> "${GITHUB_OUTPUT}"
-          echo "url=${SERVICE_URL}" >> "${GITHUB_OUTPUT}"
+          echo "canary_url=${CANARY_URL}" >> "${GITHUB_OUTPUT}"
+          echo "service_url=${SERVICE_URL}" >> "${GITHUB_OUTPUT}"
+          echo "Candidate revision deployed with 0% live traffic: ${NEW_REV} (${CANARY_URL})"
 
-          {
-            echo "### Cloud Run Deployment Summary"
-            echo "- **Environment:** \`${{ inputs.environment }}\`"
-            echo "- **Project:** \`${PROJECT_ID}\`"
-            echo "- **Service:** \`${SERVICE}\` (\`${REGION}\`)"
-            echo "- **Deployed SHA:** \`${DEPLOY_SHA}\`"
-            echo "- **New Revision:** \`${NEW_REV}\`"
-            echo "- **Previous Revision:** \`${{ steps.prev_rev.outputs.revision || 'none' }}\`"
-            echo "- **Service URL:** ${SERVICE_URL}"
-            if [ -n "${{ steps.prev_rev.outputs.revision }}" ]; then
-              echo ""
-              echo "#### Rollback Command"
-              echo "\`\`\`bash"
-              echo "gcloud run services update-traffic ${SERVICE} --project=${PROJECT_ID} --region=${REGION} --to-revisions=${{ steps.prev_rev.outputs.revision }}=100"
-              echo "\`\`\`"
-            fi
-          } >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Post-deploy smoke test (/api/health)
+      - name: Smoke test candidate revision (/api/health) before shifting traffic
+        id: canary_smoke
         env:
-          SERVICE_URL: ${{ steps.deploy.outputs.url }}
+          CANARY_URL: ${{ steps.deploy.outputs.canary_url }}
         run: |
           for i in 1 2 3 4 5 6; do
-            CODE="$(curl -sS -o /tmp/health.json -w '%{http_code}' "${SERVICE_URL}/api/health" || echo '000')"
-            echo "Attempt ${i}: GET ${SERVICE_URL}/api/health -> HTTP ${CODE}"
+            CODE="$(curl -sS -o /tmp/canary-health.json -w '%{http_code}' "${CANARY_URL}/api/health" || echo '000')"
+            echo "Canary attempt ${i}: GET ${CANARY_URL}/api/health -> HTTP ${CODE}"
             if [ "${CODE}" = "200" ]; then
-              cat /tmp/health.json
+              cat /tmp/canary-health.json
               echo ""
               exit 0
             fi
             sleep 5
           done
-          echo "::error::Post-deploy smoke test failed for ${SERVICE_URL}/api/health"
+          echo "::error::Candidate health check failed (${CANARY_URL}/api/health). Live traffic remains on previous revision."
           exit 1
+
+      - name: Promote 100% traffic to verified candidate revision
+        id: promote
+        env:
+          NEW_REV: ${{ steps.deploy.outputs.revision }}
+        run: |
+          echo "traffic_attempted=true" >> "${GITHUB_OUTPUT}"
+          gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${CLOUD_RUN_REGION}" \
+            --to-revisions="${NEW_REV}=100" \
+            --quiet
+
+      - name: Post-promotion smoke test on live service URL (/api/health)
+        id: live_smoke
+        env:
+          SERVICE_URL: ${{ steps.deploy.outputs.service_url }}
+        run: |
+          for i in 1 2 3 4 5 6; do
+            CODE="$(curl -sS -o /tmp/live-health.json -w '%{http_code}' "${SERVICE_URL}/api/health" || echo '000')"
+            echo "Live attempt ${i}: GET ${SERVICE_URL}/api/health -> HTTP ${CODE}"
+            if [ "${CODE}" = "200" ]; then
+              cat /tmp/live-health.json
+              echo ""
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Live post-promotion health check failed (${SERVICE_URL}/api/health). Triggering automatic rollback."
+          exit 1
+
+      - name: Automatic rollback on failure (scoped to depai / asia-southeast1 / upbeat-antonym-t3zd3)
+        id: rollback
+        if: failure() && steps.prev_traffic.outputs.has_previous == 'true'
+        env:
+          ROLLBACK_SPEC: ${{ steps.prev_traffic.outputs.rollback_spec }}
+          TRAFFIC_ATTEMPTED: ${{ steps.promote.outputs.traffic_attempted }}
+          CANARY_TAG: ${{ steps.preflight.outputs.canary_tag }}
+        run: |
+          set +e
+          if [ "${TRAFFIC_ATTEMPTED}" = "true" ]; then
+            echo "Restoring previous traffic split on ${CLOUD_RUN_SERVICE} (${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}): ${ROLLBACK_SPEC}"
+            gcloud run services update-traffic "${CLOUD_RUN_SERVICE}" \
+              --project="${GCP_PROJECT_ID}" \
+              --region="${CLOUD_RUN_REGION}" \
+              --to-revisions="${ROLLBACK_SPEC}" \
+              --quiet
+            RB_RC=$?
+            {
+              echo "### Automatic Rollback Outcome"
+              echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
+              echo "- **Restored Traffic Spec:** \`${ROLLBACK_SPEC}\`"
+              echo "- **Rollback Exit Code:** \`${RB_RC}\`"
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit "${RB_RC}"
+          else
+            echo "Canary/deploy failed before live traffic promotion; 100% traffic remained on ${ROLLBACK_SPEC}."
+            {
+              echo "### Automatic Rollback Outcome"
+              echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
+              echo "- **Live Traffic Shifted:** \`false\` (previous traffic \`${ROLLBACK_SPEC}\` untouched)"
+              echo "- **Failed Canary Tag:** \`${CANARY_TAG}\`"
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+      - name: Write deployment summary
+        if: success()
+        env:
+          DEPLOY_SHA: ${{ steps.preflight.outputs.tested_sha }}
+          NEW_REV: ${{ steps.deploy.outputs.revision }}
+          ROLLBACK_SPEC: ${{ steps.prev_traffic.outputs.rollback_spec }}
+          SERVICE_URL: ${{ steps.deploy.outputs.service_url }}
+        run: |
+          {
+            echo "### Cloud Run Deployment Summary (VERIFIED HEALTHY)"
+            echo "- **Target:** \`${GCP_PROJECT_ID}/${CLOUD_RUN_REGION}/${CLOUD_RUN_SERVICE}\`"
+            echo "- **Deployed SHA:** \`${DEPLOY_SHA}\`"
+            echo "- **New Active Revision:** \`${NEW_REV}\` (100% traffic)"
+            echo "- **Previous Traffic Spec:** \`${ROLLBACK_SPEC}\`"
+            echo "- **Service URL:** ${SERVICE_URL}"
+            echo ""
+            echo "#### Manual Rollback Command"
+            echo "\`\`\`bash"
+            echo "gcloud run services update-traffic ${CLOUD_RUN_SERVICE} --project=${GCP_PROJECT_ID} --region=${CLOUD_RUN_REGION} --to-revisions=${ROLLBACK_SPEC}"
+            echo "\`\`\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
