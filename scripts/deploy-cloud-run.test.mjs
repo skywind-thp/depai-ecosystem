@@ -87,14 +87,14 @@ test('OBS-01/OBS-02: exact workflow Python traffic parser handles 100%, split, e
   assert.equal(single.status, 0, single.stderr);
   assert.equal(single.stdout.trim(), 'depai-00001=100');
 
-  // Multiple revisions splitting traffic (plus a 0% canary tag that must be excluded)
+  // Multiple revisions splitting traffic in unsorted order (plus a 0% canary tag that must be excluded)
   const split = runTrafficParser(
     JSON.stringify({
       status: {
         traffic: [
-          { revisionName: 'depai-00001', percent: 80 },
           { revisionName: 'depai-00002', percent: 20 },
           { revisionName: 'depai-00003', percent: 0, tag: 'canary-abc123' },
+          { revisionName: 'depai-00001', percent: 80 },
         ],
       },
     }),
@@ -228,4 +228,9 @@ exit 2
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('P7-07 F-08: workflow asserts JSON status=="ok" on /api/health and cleans up canary tag on success', () => {
+  assert.match(workflow, /assert d\.get\("status"\)=="ok"/);
+  assert.match(workflow, /--remove-tags="\$\{CANARY_TAG\}"/);
 });
