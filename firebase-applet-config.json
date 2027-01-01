@@ -1,11 +1,11 @@
 {
-  "apiKey": "AIzaSyDeQQYlZ5YQyZ4Ovmn2yr97e6ah2lqWkKc",
-  "appId": "1:900633871557:web:91b9d87bd84c9ccec51cac",
-  "authDomain": "upbeat-antonym-t3zd3.firebaseapp.com",
-  "messagingSenderId": "900633871557",
-  "projectId": "upbeat-antonym-t3zd3",
-  "projectNumber": "900633871557",
-  "storageBucket": "upbeat-antonym-t3zd3.firebasestorage.app",
+  "apiKey": "AIzaSyBAK3j4Ewr0Ru63B8UQdANgnghNoHWJdf8",
+  "appId": "1:94404530590:web:36f0f33c16667d0c45868f",
+  "authDomain": "poetic-abacus-499707-m2.firebaseapp.com",
+  "messagingSenderId": "94404530590",
+  "projectId": "poetic-abacus-499707-m2",
+  "projectNumber": "94404530590",
+  "storageBucket": "poetic-abacus-499707-m2.firebasestorage.app",
   "version": "2",
-  "firestoreDatabaseId": "depai-ecosystem-db"
+  "firestoreDatabaseId": "(default)"
 }
