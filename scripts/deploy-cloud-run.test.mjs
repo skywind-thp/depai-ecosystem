@@ -45,7 +45,7 @@ test('deploy-cloud-run.yml locks trigger, target, permissions, and pinned 40-cha
   assert.match(workflow, /on:\s*\n\s*workflow_dispatch:/);
   assert.doesNotMatch(workflow, /^\s*(push|pull_request):/m);
 
-  assert.match(workflow, /GCP_PROJECT_ID:\s*upbeat-antonym-t3zd3/);
+  assert.match(workflow, /GCP_PROJECT_ID:\s*poetic-abacus-499707-m2/);
   assert.match(workflow, /CLOUD_RUN_REGION:\s*asia-southeast1/);
   assert.match(workflow, /CLOUD_RUN_SERVICE:\s*depai/);
 
@@ -146,7 +146,7 @@ exit 2
   const baseEnv = {
     ...process.env,
     PATH: `${binDir}${path.delimiter}${process.env.PATH || ''}`,
-    GCP_PROJECT_ID: 'upbeat-antonym-t3zd3',
+    GCP_PROJECT_ID: 'poetic-abacus-499707-m2',
     CLOUD_RUN_REGION: 'asia-southeast1',
     CLOUD_RUN_SERVICE: 'depai',
     ROLLBACK_SPEC: 'depai-00001=80,depai-00002=20',
@@ -176,7 +176,7 @@ exit 2
     });
     assert.equal(okRes.status, 0, okRes.stderr || okRes.stdout);
     const okArgs = fs.readFileSync(argsLog, 'utf8');
-    assert.match(okArgs, /run services update-traffic depai --project=upbeat-antonym-t3zd3 --region=asia-southeast1 --to-revisions=depai-00001=80,depai-00002=20 --quiet/);
+    assert.match(okArgs, /run services update-traffic depai --project=poetic-abacus-499707-m2 --region=asia-southeast1 --to-revisions=depai-00001=80,depai-00002=20 --quiet/);
     const okSummary = fs.readFileSync(summaryPath, 'utf8');
     assert.match(okSummary, /Observed Post-Rollback Traffic:.*depai-00001=80,depai-00002=20/);
     assert.match(okSummary, /Rollback Exit Code:.*`0`/);
@@ -228,4 +228,35 @@ exit 2
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('P7-09: workflow aligns GCP_PROJECT_ID with WIF/Deployment SA project and removes old project ID', () => {
+  const TARGET_PROJECT = 'poetic-abacus-499707-m2';
+  assert.doesNotMatch(workflow, /upbeat-antonym-t3zd3/);
+  assert.match(workflow, new RegExp(`GCP_PROJECT_ID:\\s*${TARGET_PROJECT}`));
+  assert.match(
+    workflow,
+    new RegExp(`"\\$\\{GCP_PROJECT_ID\\}" != "${TARGET_PROJECT}"`),
+  );
+  assert.match(
+    workflow,
+    new RegExp(`scoped to depai / asia-southeast1 / ${TARGET_PROJECT}`),
+  );
+});
+
+test('P7-10 C-01: deploy-cloud-run.yml uses distinct Build SA and Runtime SA flags', () => {
+  const buildMatch = workflow.match(/--build-service-account="([^"]+)"/);
+  const runtimeMatch = workflow.match(/--service-account="([^"]+)"/);
+  assert.ok(buildMatch, 'Missing --build-service-account flag');
+  assert.ok(runtimeMatch, 'Missing --service-account flag');
+
+  const buildSa = buildMatch[1];
+  const runtimeSa = runtimeMatch[1];
+  const deploySa = 'github-depai-deploy@poetic-abacus-499707-m2.iam.gserviceaccount.com';
+
+  assert.equal(buildSa, 'depai-cloud-build@poetic-abacus-499707-m2.iam.gserviceaccount.com');
+  assert.equal(runtimeSa, 'depai-cloud-run-runtime@poetic-abacus-499707-m2.iam.gserviceaccount.com');
+  assert.notEqual(buildSa, runtimeSa);
+  assert.notEqual(buildSa, deploySa);
+  assert.notEqual(runtimeSa, deploySa);
 });
