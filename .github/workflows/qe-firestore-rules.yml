@@ -95,6 +95,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Remove stale pre-existing QE-001 evidence files
+        run: rm -f docs/qe/evidence/qe-001-firestore-rules-report.json docs/qe/evidence/qe-17-04-cleanup-report.json
+
       - name: Run QE-001 Firestore Rules Emulator suite
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
