@@ -1,0 +1,75 @@
+name: Verify WIF OIDC → STS (P7-12)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify_oidc_sts:
+    name: Verify GitHub OIDC → Google STS (production)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    steps:
+      - name: Verify non-sensitive GitHub OIDC claims (no token printed)
+        id: oidc_claims
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, sys, urllib.request
+
+          req_url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+          req_tok = os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]
+          req = urllib.request.Request(
+              req_url,
+              headers={"Authorization": f"Bearer {req_tok}"},
+          )
+          with urllib.request.urlopen(req, timeout=15) as resp:
+              jwt = json.loads(resp.read().decode("utf-8"))["value"]
+
+          payload_b64 = jwt.split(".")[1]
+          payload_b64 += "=" * (-len(payload_b64) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload_b64).decode("utf-8"))
+
+          safe = {
+              "iss": claims.get("iss"),
+              "repository": claims.get("repository"),
+              "environment": claims.get("environment"),
+              "ref": claims.get("ref"),
+          }
+          print("Verified non-sensitive OIDC claims:", json.dumps(safe))
+
+          if safe["iss"] != "https://token.actions.githubusercontent.com":
+              print("::error::Unexpected OIDC issuer", file=sys.stderr)
+              sys.exit(1)
+          if safe["repository"] != "skywind-thp/depai-ecosystem":
+              print("::error::Unexpected repository claim", file=sys.stderr)
+              sys.exit(1)
+          if safe["environment"] != "production":
+              print("::error::Missing or unexpected environment claim", file=sys.stderr)
+              sys.exit(1)
+          PY
+
+      - name: Authenticate via WIF → Google STS and impersonate Deployment SA
+        id: auth
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - name: Confirm STS exchange and SA impersonation succeeded (no token printed)
+        env:
+          HAS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token != '' }}
+          EXPIRES_AT: ${{ steps.auth.outputs.access_token_expiration }}
+        run: |
+          echo "access_token_minted=${HAS_ACCESS_TOKEN}"
+          echo "access_token_expiration=${EXPIRES_AT}"
+          if [ "${HAS_ACCESS_TOKEN}" != "true" ]; then
+            echo "::error::Access token was not minted (STS exchange or SA impersonation failed)."
+            exit 1
+          fi
+          echo "P7-12 OIDC -> STS -> Service Account impersonation: SUCCESS"
