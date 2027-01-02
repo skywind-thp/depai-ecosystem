@@ -43,16 +43,16 @@ flowchart LR
 
 *(Project Owner is the **sole final authority** for all production/GCP decisions and designates the actual Incident Commander (IC) when a real incident occurs. **ChatGPT** is strictly an **Advisory / Architecture Review** role — **not IC, not an independently available on-call operator, and not an operational approver**. **Antigravity** executes only explicitly authorized tasks inside approved scope.)*
 
-| Activity | ChatGPT (Advisory / Architecture Review) | Technical Lead | Ops / Antigravity | Project Owner (PO) |
+| Activity | ChatGPT (Advisory / Architecture Review) | PO-designated IC / Technical Lead | Ops / Antigravity | Project Owner (PO) |
 | --- | :---: | :---: | :---: | :---: |
 | Detect & collect read-only evidence | **C** | **C** | **R** | **I** |
-| Propose SEV classification | **R** | **C** | **C** | **A** |
+| Propose SEV classification | **C** | **R** | **C** | **A** |
 | Confirm `SEV-1` declaration | **C** | **C** | **C** | **A** |
 | Root-cause analysis | **C** | **R** | **C** | **I** |
 | Propose remediation plan | **C** | **R** | **C** | **A** |
 | Approve production / GCP / freeze changes | **C** | **C** | **I** | **A** |
 | Execute explicitly approved task | **I** | **C** | **R** | **A** |
-| Review & close incident | **R** | **C** | **C** | **A** |
+| Review & close incident | **C** | **R** | **C** | **A** |
 
 ---
 
@@ -94,7 +94,7 @@ flowchart LR
 - [ ] Propose `SEV-2`; **PO confirms declaration**, record UTC timestamp (`<= 30 min`).
 - [ ] Request **PO-approved** freeze of non-urgent deploys; collect redacted stack trace / metric snapshot.
 - [ ] Escalate to `SEV-1` if user impact widens or stays degraded `> 30 min`.
-- [ ] Recovery authorization boundary: **ChatGPT** reviews technical fix plan → **PO** separately approves each production action (hotfix PR merge, canary deploy, traffic promotion, or rollback) → **Antigravity** executes **only** the approved scope. **`CANARY_ONLY` (`promote_traffic=false`) does NOT grant permission to promote traffic.**
+- [ ] Recovery authorization boundary: **ChatGPT** provides advisory technical review of the fix plan (non-operational) → **PO** separately approves each production action (hotfix PR merge, canary deploy, traffic promotion, or rollback) → **Antigravity** executes **only** the approved scope. **`CANARY_ONLY` (`promote_traffic=false`) does NOT grant permission to promote traffic.**
 - [ ] Verify baseline restored against proposed operational target (`>= 30 min`) and file short incident report + follow-up issue.
 
 ### `SEV-3` Checklist (`R05` — Configured vs Manual vs Future Signals)
@@ -172,7 +172,7 @@ Next Step: <monitoring 30m / PIR scheduled>
 
 | ID | Revision 2 / Final Runbook Change |
 | --- | --- |
-| **`R01`** | Removed conflicting `R/A` assignments in RACI; clarified **Project Owner** as sole final authority, **ChatGPT** as advisory/architecture review (not on-call), and **Antigravity** executing only explicitly authorized tasks. |
+| **`R01`** | Removed conflicting `R/A` assignments in RACI (zero `R`/`A` for **ChatGPT** — `C`/`I` advisory/architecture review only, not IC/on-call/operational approver); assigned `R` for `Propose SEV classification` and `Review & close incident` to **PO-designated IC / Technical Lead** with **Project Owner** as sole `A`; **Antigravity** executes only explicitly authorized tasks. |
 | **`R02`** | Rebased `SEV-1/2/3` classification on actual impact, scope, duration, and recovery capability; clarified Alert Policies (`A1`/`A3`/`A4`) are triage signals only, not automatic `SEV-1` declarations. |
 | **`R03`** | Labeled `5xx < 1%`, `15 min` observation, and `30 min` stability as **proposed operational targets** (not established SLOs); accounted for `300s` Uptime Check sampling lag. |
 | **`R04`** | Added explicit **CI/CD Freeze Governance** (request, PO approval, operational execution without GitHub permission edits, verification, and release condition). |
@@ -184,4 +184,4 @@ Next Step: <monitoring 30m / PIR scheduled>
 
 ---
 
-**STOP:** Draft PR #46 (`docs/p8-03-incident-response-package`) is **OPEN, Draft, and unmerged**; documentation status and RACI wording updated per independent review. **No GCP, IAM, WIF, Firebase Auth, Firestore, Cloud Run, traffic, revision, or production mutations were performed.** Merge is **not** authorized — awaiting **ChatGPT** independent review and next instruction.
+**STOP:** Draft PR #46 (`docs/p8-03-incident-response-package`) is **OPEN, Draft, and unmerged**; documentation status and RACI wording updated per independent review. **No GCP, IAM, WIF, Firebase Auth, Firestore, Cloud Run, traffic, revision, or production mutations were performed.** Merge is **not** authorized — awaiting **ChatGPT** independent review and **PO** next instruction.
