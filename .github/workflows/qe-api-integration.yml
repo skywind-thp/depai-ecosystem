@@ -40,6 +40,10 @@ jobs:
         with:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'workflow_dispatch' && inputs.expected_sha || github.sha }}
 
+      - name: Remove stale pre-existing QE-002 evidence file
+        id: prepare_evidence
+        run: rm -f docs/qe/evidence/qe-002-api-integration-report.json
+
       - name: Verify exact tested SHA
         id: verify_sha
         env:
@@ -123,7 +127,7 @@ jobs:
         run: node scripts/validate-qe-evidence.mjs --suite qe-002 --report docs/qe/evidence/qe-002-api-integration-report.json
 
       - name: Upload QE-002 evidence artifact
-        if: always()
+        if: always() && steps.prepare_evidence.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: qe-002-evidence
