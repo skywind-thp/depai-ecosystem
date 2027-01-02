@@ -378,31 +378,63 @@ test('NT-10: taskId validation rejects missing or mismatched taskId across all s
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-no.json', qe1NoTask), cleanupReportPath: qe1cOk, env }), 'INVALID_TASK_ID', 'qe-001 missing taskId');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-bad.json', qe1BadTask), cleanupReportPath: qe1cOk, env }), 'INVALID_TASK_ID', 'qe-001 wrong taskId');
 
+    const qe1cNoTask = makeValidQe001Cleanup(env); delete qe1cNoTask.taskId;
     const qe1cBadTask = makeValidQe001Cleanup(env); qe1cBadTask.taskId = 'QE-001';
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: qe1, cleanupReportPath: writeJson(dir, 'qe1c-no.json', qe1cNoTask), env }), 'INVALID_TASK_ID', 'cleanup missing taskId');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: qe1, cleanupReportPath: writeJson(dir, 'qe1c-bad.json', qe1cBadTask), env }), 'INVALID_TASK_ID', 'cleanup wrong taskId');
 
+    const qe2NoTask = makeValidReport(env, { cleanup: makeValidQe002Cleanup() }); delete qe2NoTask.taskId;
     const qe2BadTask = makeValidReport(env, { taskId: 'QE-001', cleanup: makeValidQe002Cleanup() });
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-no.json', qe2NoTask), env }), 'INVALID_TASK_ID', 'qe-002 missing taskId');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-bad.json', qe2BadTask), env }), 'INVALID_TASK_ID', 'qe-002 wrong taskId');
 
+    const qe4NoTask = makeValidQe004Report(env); delete qe4NoTask.taskId;
     const qe4BadTask = makeValidQe004Report(env, { taskId: 'QE-002' });
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-no.json', qe4NoTask), env }), 'INVALID_TASK_ID', 'qe-004 missing taskId');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-bad.json', qe4BadTask), env }), 'INVALID_TASK_ID', 'qe-004 wrong taskId');
   });
 });
 
-test('NT-11: outcome collections must exist, pass every entry, and match summary counts', () => {
+test('NT-11: outcome collections must exist, be non-empty, pass every well-formed entry, and match summary counts', () => {
   withTempDir((dir) => {
     const env = makeEnv();
+    const qe1cOk = writeJson(dir, 'qe1c-ok.json', makeValidQe001Cleanup(env));
+
+    // QE-001 main report outcome mutations
+    const qe1Missing = makeValidQe001Report(env); delete qe1Missing.results;
+    const qe1Empty = makeValidQe001Report(env, { results: [] });
+    const qe1Failed = makeValidQe001Report(env, { results: [{ id: 'USR-01', pass: false }] });
+    const qe1Malformed = makeValidQe001Report(env, { results: [null] });
+    const qe1CountMismatch = makeValidQe001Report(env, { summary: { total: 2, passed: 2, failed: 0 }, results: [{ id: 'USR-01', pass: true }] });
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-miss.json', qe1Missing), cleanupReportPath: qe1cOk, env }), 'INVALID_OUTCOMES', 'qe-001 missing results');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-empty.json', qe1Empty), cleanupReportPath: qe1cOk, env }), 'INVALID_OUTCOMES', 'qe-001 empty results');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-fail.json', qe1Failed), cleanupReportPath: qe1cOk, env }), 'INVALID_OUTCOMES', 'qe-001 failing entry');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-malformed.json', qe1Malformed), cleanupReportPath: qe1cOk, env }), 'INVALID_OUTCOMES', 'qe-001 malformed entry');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-001', reportPath: writeJson(dir, 'qe1-cnt.json', qe1CountMismatch), cleanupReportPath: qe1cOk, env }), 'INVALID_OUTCOMES', 'qe-001 count mismatch');
+
+    // QE-002 outcome mutations
     const qe2Missing = makeValidReport(env, { cleanup: makeValidQe002Cleanup() }); delete qe2Missing.results;
+    const qe2Empty = makeValidReport(env, { cleanup: makeValidQe002Cleanup(), results: [] });
     const qe2Failed = makeValidReport(env, { cleanup: makeValidQe002Cleanup(), results: [{ id: 'T-01', pass: false }] });
+    const qe2WrongTypePass = makeValidReport(env, { cleanup: makeValidQe002Cleanup(), results: [{ id: 'T-01', pass: 'true' }] });
     const qe2CountMismatch = makeValidReport(env, { cleanup: makeValidQe002Cleanup(), summary: { total: 2, passed: 2, failed: 0 }, results: [{ id: 'T-01', pass: true }] });
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-miss.json', qe2Missing), env }), 'INVALID_OUTCOMES', 'qe-002 missing results');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-empty.json', qe2Empty), env }), 'INVALID_OUTCOMES', 'qe-002 empty results');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-fail.json', qe2Failed), env }), 'INVALID_OUTCOMES', 'qe-002 failing entry');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-badpass.json', qe2WrongTypePass), env }), 'INVALID_OUTCOMES', 'qe-002 non-boolean pass');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-002', reportPath: writeJson(dir, 'qe2-cnt.json', qe2CountMismatch), env }), 'INVALID_OUTCOMES', 'qe-002 count mismatch');
 
+    // QE-004 outcome mutations
     const qe4Missing = makeValidQe004Report(env); delete qe4Missing.testCases;
+    const qe4Empty = makeValidQe004Report(env, { testCases: [] });
     const qe4Failed = makeValidQe004Report(env, { testCases: [{ id: 'SEC-01', status: 'FAIL' }] });
+    const qe4MalformedStatus = makeValidQe004Report(env, { testCases: [{ id: 'SEC-01', status: true }] });
+    const qe4CountMismatch = makeValidQe004Report(env, { summary: { total: 2, passed: 2, failed: 0 }, testCases: [{ id: 'SEC-01', status: 'PASS' }] });
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-miss.json', qe4Missing), env }), 'INVALID_OUTCOMES', 'qe-004 missing testCases');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-empty.json', qe4Empty), env }), 'INVALID_OUTCOMES', 'qe-004 empty testCases');
     assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-fail.json', qe4Failed), env }), 'INVALID_OUTCOMES', 'qe-004 failing testCase');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-badstatus.json', qe4MalformedStatus), env }), 'INVALID_OUTCOMES', 'qe-004 non-string status');
+    assertFailsWithCode(() => validateEvidenceReport({ suite: 'qe-004', reportPath: writeJson(dir, 'qe4-cnt.json', qe4CountMismatch), env }), 'INVALID_OUTCOMES', 'qe-004 count mismatch');
 
     const qe1Ok = writeJson(dir, 'qe1-ok.json', makeValidQe001Report(env));
     const qe1cExtraFail = makeValidQe001Cleanup(env);
@@ -445,6 +477,54 @@ test('NT-12: stale evidence report from a previous run or missing provenance is 
       'stale report wrong runUrl',
     );
   });
+});
+
+test('NT-13: QE workflows remove stale evidence immediately after checkout and gate upload on prepare_evidence success', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflows = [
+    {
+      file: '.github/workflows/qe-firestore-rules.yml',
+      evidencePaths: [
+        'docs/qe/evidence/qe-001-firestore-rules-report.json',
+        'docs/qe/evidence/qe-17-04-cleanup-report.json',
+      ],
+    },
+    {
+      file: '.github/workflows/qe-api-integration.yml',
+      evidencePaths: ['docs/qe/evidence/qe-002-api-integration-report.json'],
+    },
+    {
+      file: '.github/workflows/qe-security-assessment.yml',
+      evidencePaths: ['docs/security/evidence/qe-004-security-report.json'],
+    },
+  ];
+
+  for (const wf of workflows) {
+    const content = fs.readFileSync(path.join(repoRoot, wf.file), 'utf8');
+    const checkoutIdx = content.indexOf('actions/checkout@');
+    const prepareIdx = content.indexOf('id: prepare_evidence');
+    const verifyShaIdx = content.indexOf('id: verify_sha');
+    const npmCiIdx = content.indexOf('run: npm ci');
+    const uploadIdx = content.indexOf('actions/upload-artifact@');
+
+    assert.ok(checkoutIdx >= 0, `${wf.file}: missing actions/checkout`);
+    assert.ok(prepareIdx > checkoutIdx, `${wf.file}: prepare_evidence must run after checkout`);
+    assert.ok(verifyShaIdx > prepareIdx, `${wf.file}: prepare_evidence must run before verify_sha so SHA failure cannot upload stale evidence`);
+    assert.ok(npmCiIdx > prepareIdx, `${wf.file}: prepare_evidence must run before npm ci`);
+    assert.ok(uploadIdx > verifyShaIdx, `${wf.file}: missing actions/upload-artifact`);
+
+    const prepareBlock = content.slice(prepareIdx, verifyShaIdx);
+    for (const p of wf.evidencePaths) {
+      assert.ok(prepareBlock.includes(`rm -f`) && prepareBlock.includes(p), `${wf.file}: prepare_evidence must rm -f ${p}`);
+    }
+
+    const uploadSection = content.slice(Math.max(0, uploadIdx - 200), uploadIdx);
+    assert.match(
+      uploadSection,
+      /if:\s*always\(\)\s*&&\s*steps\.prepare_evidence\.outcome\s*==\s*'success'/,
+      `${wf.file}: upload-artifact must be gated on steps.prepare_evidence.outcome == 'success'`,
+    );
+  }
 });
 
 test('CLI exits non-zero on invalid report and 0 on valid report', () => {
