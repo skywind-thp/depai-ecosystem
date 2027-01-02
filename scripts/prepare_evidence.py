@@ -123,6 +123,8 @@ def redact_text(text: str) -> tuple[str, dict[str, int]]:
             or val.startswith("${")
             or val.startswith("<")
             or val.startswith("os.environ")
+            or val.startswith("process.env.")
+            or val.startswith("env.")
         ):
             return m.group(0)
         bump("KV_SECRET")
