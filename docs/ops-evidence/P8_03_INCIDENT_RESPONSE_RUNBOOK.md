@@ -1,6 +1,6 @@
 # P8-03 — Incident Response Operationalization (Read-Only Preflight & Design)
 
-- **Status:** **`FINAL LOCAL P8-03 PACKAGE READY (STEP 3.2 CLOSED — PO APPROVED) — ZERO BRANCH / COMMIT / PR / GCP MUTATIONS`**
+- **Status:** **`DRAFT PR #46 OPEN (UNMERGED) — STEP 3.2 CLOSED (PO APPROVED, SIMULATION ONLY); STEP 3.3 PENDING INDEPENDENT REVIEW — ZERO GCP / PRODUCTION MUTATIONS`**
 - **Repository / Baseline:** `skywind-thp/depai-ecosystem` @ `19f6a4084e0e957fd20c1c746b6b21804d56d61c`
 - **Production Service:** `depai` (`poetic-abacus-499707-m2` / `asia-southeast1`)
 - **Active / Rollback Revisions:** `depai-00006-dip` = `100%` | `depai-00001-5db` = `0%` (`CONDITIONALLY AVAILABLE — NOT TESTED LIVE`)
@@ -41,7 +41,7 @@ flowchart LR
 
 ## 3. RACI Matrix (`R01` — Resolved, Zero Conflicting R/A)
 
-*(Project Owner is the **sole final authority** for all production/GCP decisions and designates the actual Incident Commander when a real incident occurs. **ChatGPT** is strictly an **Advisory / Architecture Review** role — not an independently available on-call operator. **Antigravity** executes only explicitly authorized tasks inside approved scope.)*
+*(Project Owner is the **sole final authority** for all production/GCP decisions and designates the actual Incident Commander (IC) when a real incident occurs. **ChatGPT** is strictly an **Advisory / Architecture Review** role — **not IC, not an independently available on-call operator, and not an operational approver**. **Antigravity** executes only explicitly authorized tasks inside approved scope.)*
 
 | Activity | ChatGPT (Advisory / Architecture Review) | Technical Lead | Ops / Antigravity | Project Owner (PO) |
 | --- | :---: | :---: | :---: | :---: |
@@ -84,7 +84,7 @@ flowchart LR
 - [ ] Request **PO-approved CI/CD freeze** (see governance above).
 - [ ] Send **Initial Notice** (redacted).
 - [ ] Determine whether cause is **code/revision** vs **platform/Firestore/Auth**.
-- [ ] If code/revision: request **PO approval** for manual rollback to `depai-00001-5db` (**`CONDITIONALLY AVAILABLE — NOT TESTED LIVE`** — execute pre-rollback checks first!).
+- [ ] If code/revision: request **PO approval** for manual rollback to `depai-00001-5db` (**`CONDITIONALLY AVAILABLE — NOT TESTED LIVE`** — revalidate Artifact Registry image existence and Firestore schema/Rules compatibility at incident time before executing!).
 - [ ] Never grant broad IAM roles or disable Firestore Delete Protection / Rules.
 - [ ] Verify recovery against **proposed operational targets** *(not established SLOs — `5xx < 1%` alone is **not** sufficient)*: verify **core user flow works**, **Firestore access via live activity + raw logs**, **Authentication if affected**, `GET /` & `/api/health` (`HTTP 200`, `status: "ok"`), target `5xx < 1%` over `15 min`, and Uptime Check regions as `300s` sampling intervals complete *(do not demand instant 3/3 before sampling catches up)*.
 - [ ] Record timeline, root cause, CAPA, and obtain **PO closure sign-off** (proposed target: `>= 30 min` stable).
@@ -152,15 +152,15 @@ Next Step: <monitoring 30m / PIR scheduled>
 | **G-03** | Both manual & automated rollback are `NOT TESTED LIVE` | **High** | Recovery time & compatibility of `depai-00001-5db` unproven under incident pressure |
 | **G-04** | Log-based metrics have not yet incremented on real production errors | **Low** | `A3` detection remains unverified end-to-end |
 | **G-05** | Tabletop exercise completed and accepted by Project Owner. Live incident response has not been validated. | **Low** | Retain lessons learned (`TT-R01`–`TT-R03`); re-evaluate after any real incident |
-| **G-06** | No runbook files committed under `docs/ops-evidence/` yet | **Low** | Templates currently live only in local artifacts |
+| **G-06** | The two P8-03 documents are present in Draft PR #46 (`docs/p8-03-incident-response-package`) but **not yet merged into `main`** | **Low** | Merge requires independent review and separate PO authorization |
 
 ---
 
 ## 9. Recommended Implementation Plan (Requires Separate Approval)
 
-1. **Step 3.1 — Verify Email Channel (Human Action, Zero Code):** *Pending PO* — confirm `phonghd90.thp@gmail.com` status in Cloud Monitoring Console / inbox verification.
+1. **Step 3.1 — Verify Email Channel (Human Action, Zero Code):** **`NOT EVIDENCED` (Pending PO)** — confirm `phonghd90.thp@gmail.com` status in Cloud Monitoring Console / inbox verification.
 2. **Step 3.2 — Non-Destructive Tabletop Exercise (Zero GCP Mutations):** **`CLOSED — PO APPROVED (SIMULATION ONLY)`**.
-3. **Step 3.3 — Documentation PR (Optional, Reviewed Before Merge):** *Pending ChatGPT content review & authorization to open Draft PR* for `docs/ops-evidence/`.
+3. **Step 3.3 — Documentation Draft PR (Reviewed Before Merge):** **`Draft PR #46 created`** (`docs/p8-03-incident-response-package`); independent review/corrections pending; **merge not authorized**.
 4. **Acceptance Criteria for `GATE P8-03`:**
    - Complete RACI, SEV/Escalation matrix, checklists, and templates reviewed & accepted by ChatGPT.
    - Tabletop exercise executed & signed off by Project Owner with documented lessons learned.
@@ -184,4 +184,4 @@ Next Step: <monitoring 30m / PIR scheduled>
 
 ---
 
-**STOP:** Final P8-03 runbook package updated (`R-01`–`R-04` resolved; `NO MUTATIONS PERFORMED`, zero branch/commit/PR). Waiting for **ChatGPT** final content review and authorization to open **Step 3.3 Draft PR**.
+**STOP:** Draft PR #46 (`docs/p8-03-incident-response-package`) is **OPEN, Draft, and unmerged**; documentation status and RACI wording updated per independent review. **No GCP, IAM, WIF, Firebase Auth, Firestore, Cloud Run, traffic, revision, or production mutations were performed.** Merge is **not** authorized — awaiting **ChatGPT** independent review and next instruction.
